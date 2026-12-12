@@ -44,10 +44,28 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   // Menu screens. Each item has a label and an action name that game.js handles.
   function itemsFor(menu) {
     if (menu.screen === "levels") {
-      var items = Jumper.builtInLevels.map(function (data, i) {
-        return { label: data.name || "Level " + (i + 1), action: "level", index: i };
+      // First pick a world (or the extra levels)...
+      var worlds = Jumper.save.WORLDS.map(function (w, i) {
+        return { label: w.name, action: "world", index: i };
       });
-      items.push({ label: "Back", action: "back" });
+      worlds.push({ label: "Extras and test levels", action: "world", index: -1 });
+      worlds.push({ label: "Back", action: "back" });
+      return worlds;
+    }
+    if (menu.screen === "worldlevels") {
+      // ...then a level in it.
+      var names = menu.world >= 0 ? Jumper.save.WORLDS[menu.world].levels : null;
+      var items = [];
+      Jumper.builtInLevels.forEach(function (data, i) {
+        var inCampaign = Jumper.save.CAMPAIGN.indexOf(data.name) >= 0;
+        if (names ? names.indexOf(data.name) >= 0 : !inCampaign) {
+          items.push({ label: data.name || "Level " + (i + 1), action: "level", index: i, order: names ? names.indexOf(data.name) : i });
+        }
+      });
+      items.sort(function (a, b) {
+        return a.order - b.order;
+      });
+      items.push({ label: "Back", action: "levels" });
       return items;
     }
     if (menu.screen === "controls") return [{ label: "Back", action: "back" }];
@@ -74,9 +92,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   // Where each menu item sits on the canvas (used for drawing and mouse clicks).
   function layout(menu, w, h) {
     var items = itemsFor(menu);
-    var itemH = menu.screen === "levels" ? 34 : 40;
+    var itemH = menu.screen === "levels" ? 31 : menu.screen === "worldlevels" ? 36 : 40;
     var top = menu.screen === "controls" || menu.screen === "story" ? h - 90 : 250;
-    var bw = menu.screen === "files" || menu.screen === "erase" ? 460 : 300;
+    var bw = menu.screen === "files" || menu.screen === "erase" || menu.screen === "levels" || menu.screen === "worldlevels" ? 460 : 300;
     return items.map(function (item, i) {
       return { item: item, x: w / 2 - bw / 2, y: top + i * itemH, w: bw, h: itemH - 6 };
     });
@@ -138,7 +156,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillText(TAGLINE, w / 2, 200);
 
     if (menu.screen === "controls") drawControls(ctx, w);
-    var headings = { levels: "Choose a level (free play)", files: "Choose a save file", erase: "Erase which file?" };
+    var headings = { levels: "Choose a world (free play)", files: "Choose a save file", erase: "Erase which file?" };
+    if (menu.screen === "worldlevels") {
+      headings.worldlevels = menu.world >= 0 ? Jumper.save.WORLDS[menu.world].name : "Extras and test levels";
+    }
     if (headings[menu.screen]) {
       ctx.font = "bold 18px sans-serif";
       ctx.fillStyle = "#3e2723";

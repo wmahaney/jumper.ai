@@ -50,6 +50,19 @@ Jumper.objectTypes = {
   crusher: { name: "Crusher", obstacle: true, w: 2, h: 2 }, // drops when you walk underneath
   enemy: { name: "Sweeper bot", obstacle: true }, // rolls back and forth; jump on it to defeat it
   servitor: { name: "Servitor", obstacle: true }, // stomp to stun it, then kick it into other robots
+  boss: { name: "Boss", obstacle: true, w: 2, h: 2 }, // the world's boss: which one depends on the level's theme
+};
+
+// The look of a level: its background and block colours (drawn in render.js).
+// Each world of the main game has its own theme; the boss in a level also depends on it (world.js).
+Jumper.THEMES = ["classic", "desert", "canyon", "jungle", "factory", "machine"];
+Jumper.THEME_NAMES = {
+  classic: "Classic (blue sky)",
+  desert: "World 1: Desert rail line",
+  canyon: "World 2: Canyon at night",
+  jungle: "World 3: Jungle",
+  factory: "World 4: Factory",
+  machine: "World 5: Machine world",
 };
 
 Jumper.DIRECTIONS = ["up", "right", "down", "left"];

@@ -73,20 +73,331 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     },
   };
 
+  // ---------- World themes ----------
+  // Each world has its own sky, background scenery and block colours.
+  // A level picks one with its "theme" (see Jumper.THEMES in tiles.js).
+  //   sky:   colours of the sky from top to bottom
+  //   tiles: block colours that replace the ones in STYLE.tiles (only the blocks listed change)
+  //   scenery: the function that draws the background (mountains, trees, machines...)
+  // Placeholder art: swap any of these for images later.
+  var THEME_STYLES = {
+    classic: { sky: ["#9fd8ff", "#9fd8ff"], tiles: {}, scenery: null },
+    desert: {
+      sky: ["#ff9e40", "#ffd59a", "#f6c48e"],
+      tiles: {
+        "#": { fill: "#a0643a", top: "#e3b46f" }, // packed dirt with a sandy top
+        B: { fill: "#c27a4a", line: "#8a4f2c" }, // adobe brick
+        "-": { fill: "#6d4c41", line: "#4e342e" }, // railroad tie
+      },
+      scenery: drawDesertScenery,
+    },
+    canyon: {
+      sky: ["#120d33", "#3a2766", "#8c3f5e"],
+      tiles: {
+        "#": { fill: "#7c3424", top: "#c0623d" }, // red canyon rock
+        B: { fill: "#5d2a22", line: "#3b1712" },
+        "-": { fill: "#5d4037", line: "#3e2723" }, // trestle beam
+      },
+      scenery: drawCanyonScenery,
+    },
+    jungle: {
+      sky: ["#7cb342", "#c5e1a5", "#e8f5e9"],
+      tiles: {
+        "#": { fill: "#4e3426", top: "#2e7d32" }, // dark soil with moss
+        B: { fill: "#6d7357", line: "#454a35" }, // mossy temple stone
+        "-": { fill: "#795548", line: "#33691e" }, // branch with leaves
+      },
+      scenery: drawJungleScenery,
+    },
+    factory: {
+      sky: ["#2b2426", "#4a3530", "#7a4a2e"],
+      tiles: {
+        "#": { fill: "#4f5b62", top: "#ffb300", stripe: "#212121" }, // steel floor with hazard stripes
+        B: { fill: "#6d4c41", line: "#3e2723" }, // rusty iron plate
+        "-": { fill: "#78909c", line: "#37474f" }, // steel grating
+      },
+      scenery: drawFactoryScenery,
+    },
+    machine: {
+      sky: ["#b2ebf2", "#e0f7fa", "#ffffff"],
+      tiles: {
+        "#": { fill: "#cfd8dc", top: "#00e5ff", circuit: "#90a4ae" }, // white panels with a glowing edge
+        B: { fill: "#eceff1", line: "#80deea" }, // glass-and-chrome block
+        "-": { fill: "#b0bec5", line: "#00bcd4" }, // hover ledge
+      },
+      scenery: drawMachineScenery,
+    },
+  };
+
+  // Simple repeatable "random" number from an integer, so scenery looks the same every frame.
+  function hash(n) {
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  // A row of hills/shapes that scrolls at a fraction of the camera speed (parallax).
+  // shape(i) returns the height of piece i; pieces are pieceW pixels wide.
+  function drawSkyline(ctx, w, h, camX, factor, baseY, pieceW, color, shape) {
+    var offset = camX * factor;
+    var first = Math.floor(offset / pieceW) - 1;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (var i = first; i <= first + Math.ceil(w / pieceW) + 2; i++) {
+      var sx = i * pieceW - offset;
+      ctx.lineTo(sx, baseY - shape(i));
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawDesertScenery(ctx, w, h, camX, camY, time) {
+    // the sun, low over the desert
+    ctx.fillStyle = "rgba(255, 245, 200, 0.9)";
+    ctx.beginPath();
+    ctx.arc(w * 0.75 - skyCamX * 0.02, h * 0.42, 46, 0, Math.PI * 2);
+    ctx.fill();
+    // flat-topped mesas far away
+    drawSkyline(ctx, w, h, camX, 0.1, h * 0.62, 90, "#d08a5a", function (i) {
+      return hash(i) > 0.6 ? 60 + hash(i + 9) * 50 : 10 + hash(i + 3) * 10;
+    });
+    // closer dunes
+    drawSkyline(ctx, w, h, camX, 0.25, h * 0.78, 60, "#dca56e", function (i) {
+      return 20 + Math.sin(i * 0.9) * 14 + hash(i) * 10;
+    });
+    // telegraph poles along the old railroad
+    var off = camX * 0.4;
+    ctx.fillStyle = "#7a5236";
+    for (var p = Math.floor(off / 220) - 1; p < Math.floor(off / 220) + w / 220 + 2; p++) {
+      var px = p * 220 - off;
+      ctx.fillRect(px, h * 0.6, 4, h * 0.22);
+      ctx.fillRect(px - 10, h * 0.62, 24, 3);
+    }
+    ctx.strokeStyle = "rgba(60, 40, 30, 0.5)";
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.625);
+    ctx.lineTo(w, h * 0.625);
+    ctx.stroke();
+  }
+
+  function drawCanyonScenery(ctx, w, h, camX, camY, time) {
+    // stars that twinkle
+    for (var s = 0; s < 60; s++) {
+      var sx = (hash(s) * w * 1.5 - camX * 0.03) % w;
+      if (sx < 0) sx += w;
+      ctx.fillStyle = "rgba(255, 255, 255, " + (0.4 + 0.6 * Math.abs(Math.sin(time * 1.5 + s))) + ")";
+      ctx.fillRect(sx, hash(s + 50) * h * 0.5, 2, 2);
+    }
+    // the moon
+    ctx.fillStyle = "#fff8e1";
+    ctx.beginPath();
+    ctx.arc(w * 0.2 - skyCamX * 0.02, h * 0.2, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3a2766";
+    ctx.beginPath();
+    ctx.arc(w * 0.2 - skyCamX * 0.02 + 12, h * 0.2 - 6, 26, 0, Math.PI * 2);
+    ctx.fill();
+    // tall canyon walls
+    drawSkyline(ctx, w, h, camX, 0.12, h * 0.55, 70, "#3b1d3d", function (i) {
+      return 40 + hash(i) * 120;
+    });
+    // a railroad trestle bridge in the distance
+    var off = camX * 0.3;
+    var by = h * 0.68;
+    ctx.strokeStyle = "#2a1530";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, by);
+    ctx.lineTo(w, by);
+    for (var x = -((off % 60) + 60); x < w + 60; x += 60) {
+      ctx.moveTo(x, by);
+      ctx.lineTo(x + 30, h);
+      ctx.moveTo(x + 60, by);
+      ctx.lineTo(x + 30, h);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    drawSkyline(ctx, w, h, camX, 0.35, h * 0.86, 50, "#55243a", function (i) {
+      return 10 + hash(i + 4) * 30;
+    });
+  }
+
+  function drawJungleScenery(ctx, w, h, camX, camY, time) {
+    // far trees in the mist
+    drawSkyline(ctx, w, h, camX, 0.1, h * 0.55, 40, "#8bb16a", function (i) {
+      return 30 + hash(i) * 50;
+    });
+    // rusty power pylons poking out of the jungle: the machines are moving in
+    var off = camX * 0.2;
+    ctx.strokeStyle = "rgba(110, 70, 40, 0.7)";
+    ctx.lineWidth = 2;
+    for (var p = Math.floor(off / 400) - 1; p < Math.floor(off / 400) + w / 400 + 2; p++) {
+      var px = p * 400 - off + 120;
+      ctx.beginPath();
+      ctx.moveTo(px - 20, h * 0.7);
+      ctx.lineTo(px, h * 0.25);
+      ctx.lineTo(px + 20, h * 0.7);
+      ctx.moveTo(px - 25, h * 0.32);
+      ctx.lineTo(px + 25, h * 0.32);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    // nearer trees
+    drawSkyline(ctx, w, h, camX, 0.3, h * 0.72, 34, "#4f7f35", function (i) {
+      return 40 + hash(i + 7) * 60;
+    });
+    // hanging vines
+    var voff = camX * 0.5;
+    ctx.strokeStyle = "#2e5d22";
+    ctx.lineWidth = 3;
+    for (var v = Math.floor(voff / 90) - 1; v < Math.floor(voff / 90) + w / 90 + 2; v++) {
+      var vx = v * 90 - voff;
+      var len = 40 + hash(v) * 120;
+      ctx.beginPath();
+      ctx.moveTo(vx, 0);
+      ctx.quadraticCurveTo(vx + Math.sin(time + v) * 8, len / 2, vx, len);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+
+  function drawFactoryScenery(ctx, w, h, camX, camY, time) {
+    // smokestacks with glowing furnace light
+    var off = camX * 0.1;
+    for (var s = Math.floor(off / 160) - 1; s < Math.floor(off / 160) + w / 160 + 2; s++) {
+      var sx = s * 160 - off;
+      var sh = 120 + hash(s) * 140;
+      ctx.fillStyle = "#3a2c2a";
+      ctx.fillRect(sx, h - sh - 60, 40, sh + 60);
+      ctx.fillStyle = "rgba(120, 110, 110, 0.25)";
+      ctx.beginPath();
+      ctx.arc(sx + 20 + Math.sin(time + s) * 6, h - sh - 80 - ((time * 15 + s * 20) % 40), 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // a wall of machinery with hot windows
+    drawSkyline(ctx, w, h, camX, 0.25, h * 0.7, 80, "#2a2224", function (i) {
+      return hash(i) > 0.5 ? 70 : 40;
+    });
+    var woff = camX * 0.25;
+    for (var wi = Math.floor(woff / 80) - 1; wi < Math.floor(woff / 80) + w / 80 + 2; wi++) {
+      ctx.fillStyle = Math.sin(time * 3 + wi) > 0.6 ? "#ffab40" : "#bf5f1f";
+      ctx.fillRect(wi * 80 - woff + 30, h * 0.7 - 25, 14, 10);
+    }
+    // girders across the ceiling
+    var goff = camX * 0.45;
+    ctx.strokeStyle = "#4a3c38";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 40);
+    ctx.lineTo(w, 40);
+    ctx.moveTo(0, 64);
+    ctx.lineTo(w, 64);
+    for (var g = -((goff % 48) + 48); g < w + 48; g += 48) {
+      ctx.moveTo(g, 40);
+      ctx.lineTo(g + 24, 64);
+      ctx.lineTo(g + 48, 40);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  function drawMachineScenery(ctx, w, h, camX, camY, time) {
+    // the AI's paradise: gleaming towers linked by glowing data lines
+    var off = camX * 0.12;
+    for (var t = Math.floor(off / 130) - 1; t < Math.floor(off / 130) + w / 130 + 2; t++) {
+      var tx = t * 130 - off;
+      var th = 150 + hash(t) * 200;
+      ctx.fillStyle = "rgba(176, 190, 197, 0.55)";
+      ctx.fillRect(tx, h - th, 50, th);
+      ctx.fillStyle = "rgba(0, 229, 255, 0.6)";
+      ctx.fillRect(tx + 22, h - th, 6, th);
+      ctx.beginPath();
+      ctx.arc(tx + 25, h - th - 10, 8 + Math.sin(time * 2 + t) * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // data pulses running along wires
+    var y1 = h * 0.35;
+    ctx.strokeStyle = "rgba(0, 188, 212, 0.35)";
+    ctx.beginPath();
+    ctx.moveTo(0, y1);
+    ctx.lineTo(w, y1);
+    ctx.stroke();
+    ctx.fillStyle = "#00e5ff";
+    for (var d = 0; d < 6; d++) ctx.fillRect(((time * 160 + d * 200 - camX * 0.2) % (w + 40) + w + 40) % (w + 40) - 20, y1 - 2, 14, 4);
+    drawSkyline(ctx, w, h, camX, 0.3, h * 0.82, 64, "rgba(144, 164, 174, 0.5)", function (i) {
+      return hash(i) > 0.5 ? 50 : 20;
+    });
+  }
+
+  var palette = STYLE.tiles; // the block colours in use right now (changed by drawLevel for each theme)
+
+  function themeStyle(theme) {
+    return THEME_STYLES[theme] || THEME_STYLES.classic;
+  }
+
+  // On a moving train level the scenery rushes past at this speed (pixels per second).
+  var TRAIN_SPEED = 700;
+  var skyCamX = 0;
+  // How train levels look: bricks become boxcar panels, and the rail bed rushes by under the train.
+  var TRAIN_STYLE = {
+    B: { fill: "#5b4a3f", line: "#3b2e27", ribs: true }, // boxcar sides
+    bed: "#3a2a2a",
+    tie: "#2a1d1d",
+    rail: "#9aa5ad",
+    wheel: "#1f2326",
+    hub: "#8d99a0",
+  };
+
+  // Draw the sky and background scenery for a theme. Used by the game, the editor and the title menu.
+  // moving = true for train levels: the scenery slides past as if we were riding a train.
+  function drawBackground(ctx, theme, w, h, camX, camY, time, moving) {
+    skyCamX = camX || 0; // the sun and moon don't rush past, even on a train
+    if (moving) camX = (camX || 0) + (time || 0) * TRAIN_SPEED;
+    var th = themeStyle(theme);
+    var sky = ctx.createLinearGradient(0, 0, 0, h);
+    th.sky.forEach(function (c, i) {
+      sky.addColorStop(i / Math.max(1, th.sky.length - 1), c);
+    });
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    if (th.scenery) th.scenery(ctx, w, h, camX || 0, camY || 0, time || 0);
+  }
+
   // Draw one block of type ch with its top-left corner at (x, y), size s pixels.
   // above (optional) is the block directly above, so ground only gets grass on its top layer.
   function drawTile(ctx, ch, x, y, s, above, time) {
-    var st = STYLE.tiles[ch];
+    var st = palette[ch] || STYLE.tiles[ch];
     if (!st) return; // empty
     var k = s / 32; // scale factor so the shapes look right at any size
 
     if (ch === "#") {
       ctx.fillStyle = st.fill;
       ctx.fillRect(x, y, s, s);
+      if (st.circuit) {
+        // machine world: thin circuit lines on the panels
+        ctx.fillStyle = st.circuit;
+        ctx.fillRect(x + 6 * k, y + 14 * k, 14 * k, 2 * k);
+        ctx.fillRect(x + 18 * k, y + 14 * k, 2 * k, 12 * k);
+        ctx.fillRect(x + s - 1, y, 1, s);
+      }
       if (above !== "#" && above !== "F") {
         ctx.fillStyle = st.top;
         ctx.fillRect(x, y, s, 6 * k);
+        if (st.stripe) {
+          // factory: black-and-yellow hazard stripes
+          ctx.fillStyle = st.stripe;
+          for (var sx = 0; sx < 4; sx++) ctx.fillRect(x + (sx * 8 + 2) * k, y, 4 * k, 6 * k);
+        }
       }
+    } else if (ch === "B" && st.ribs) {
+      // a train car's side: metal panel with upright ribs and a rivet line
+      ctx.fillStyle = st.fill;
+      ctx.fillRect(x, y, s, s);
+      ctx.fillStyle = st.line;
+      ctx.fillRect(x, y, 3 * k, s);
+      ctx.fillRect(x + s / 2, y, 2 * k, s);
+      ctx.fillRect(x, y + 4 * k, s, 2 * k);
     } else if (ch === "B") {
       ctx.fillStyle = st.fill;
       ctx.fillRect(x, y, s, s);
@@ -528,7 +839,237 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var sw = (24 / 32) * s,
         sh = (30 / 32) * s;
       drawServitor(ctx, x + (s - sw) / 2, y + s - sh, sw, sh, -1, "walking", 0);
+    } else if (type === "boss") {
+      var bs = o.x !== undefined ? 2 * s : s;
+      drawBoss(ctx, x, y, bs, bs, -1, "ceo", "walk", false, 0);
     }
+  }
+
+  // The world bosses. PLACEHOLDER art: one simple drawing per boss, each in a 2 x 2 tile box.
+  // Which drawing is used comes from "look" in BOSSES (world.js). To replace one with real art,
+  // change its function below (drawTechCeo, drawSteamDrill, ...).
+  //   state: "walk", "windup" (shaking), "charge", "dizzy" (stars), "broken" (smoking wreck)
+  //   flash: true while it is blinking after a hit
+  function drawBoss(ctx, x, y, w, h, facing, look, state, flash, time) {
+    var k = w / 60;
+    time = time || 0;
+    if (state === "broken") {
+      ctx.fillStyle = "#37474f";
+      ctx.fillRect(x, y + h - 16 * k, w, 16 * k);
+      ctx.fillStyle = "#78909c";
+      ctx.fillRect(x + 8 * k, y + h - 28 * k, 30 * k, 14 * k);
+      ctx.fillStyle = "rgba(80,80,80,0.4)";
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + h - 40 * k - ((time * 20) % 20) * k, 12 * k, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    if (flash && Math.floor(time * 16) % 2 === 0) return; // blinking after a hit
+    if (state === "windup") x += Math.sin(time * 70) * 2 * k;
+    var angry = state === "charge" || state === "windup";
+    ctx.save();
+    // Draw facing right in a 60 x 60 box, mirrored when facing left.
+    ctx.translate(x + (facing < 0 ? w : 0), y);
+    ctx.scale(facing < 0 ? -k : k, k);
+    var draw = { ceo: drawTechCeo, drill: drawSteamDrill, cutter: drawClearCutter, king: drawMachineKing, network: drawNetwork }[look] || drawTechCeo;
+    draw(ctx, state, angry, time);
+    ctx.restore();
+    if (state === "dizzy") {
+      ctx.fillStyle = "#ffeb3b";
+      for (var st = 0; st < 3; st++) {
+        var a = time * 6 + (st * Math.PI * 2) / 3;
+        ctx.fillRect(x + w / 2 + Math.cos(a) * 22 * k - 3 * k, y - 8 * k + Math.sin(a) * 5 * k, 6 * k, 6 * k);
+      }
+    }
+  }
+
+  function treads(ctx, color) {
+    ctx.fillStyle = color || "#263238";
+    ctx.fillRect(0, 48, 60, 12);
+    ctx.fillStyle = "#546e7a";
+    for (var i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(8 + i * 11, 54, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // World 1: The Tech CEO. A smug executive (black turtleneck, headset, tiny glasses)
+  // riding a sleek white walker pod with a glowing logo. A generic caricature, not anyone real.
+  function drawTechCeo(ctx, state, angry, time) {
+    treads(ctx, "#cfd8dc");
+    ctx.fillStyle = "#eceff1"; // the pod
+    ctx.beginPath();
+    ctx.moveTo(4, 48);
+    ctx.lineTo(8, 26);
+    ctx.lineTo(52, 26);
+    ctx.lineTo(56, 48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = angry ? "#ff1744" : "#00b0ff"; // glowing logo
+    ctx.beginPath();
+    ctx.arc(30, 38, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#212121"; // turtleneck
+    ctx.fillRect(20, 14, 20, 13);
+    ctx.fillStyle = "#c68e6a"; // head
+    ctx.fillRect(23, 1, 14, 13);
+    ctx.fillStyle = "#5d4037"; // hair
+    ctx.fillRect(23, 0, 14, 3);
+    ctx.strokeStyle = "#212121"; // little glasses
+    ctx.strokeRect(29.5, 5.5, 4, 3);
+    ctx.strokeRect(34.5, 5.5, 3, 3);
+    ctx.fillStyle = "#212121";
+    ctx.fillRect(31, 11, 5, 1); // smirk
+    ctx.fillStyle = "#90a4ae"; // headset mic
+    ctx.fillRect(22, 5, 2, 7);
+    ctx.fillRect(24, 11, 6, 1);
+    ctx.fillStyle = "#b0bec5"; // a robotic arm pointing a finger
+    ctx.fillRect(40, 18, 14, 4);
+    ctx.fillRect(52, 15, 3, 4);
+  }
+
+  // World 2: The Machine. The steam drill from the old John Henry story, back for a rematch:
+  // a boiler on treads with a smokestack and a big spinning drill bit out front.
+  function drawSteamDrill(ctx, state, angry, time) {
+    treads(ctx);
+    ctx.fillStyle = "#5d4037"; // boiler
+    ctx.fillRect(2, 22, 40, 26);
+    ctx.fillStyle = "#8d6e63";
+    for (var b = 0; b < 4; b++) ctx.fillRect(4 + b * 10, 22, 2, 26); // bands
+    ctx.fillStyle = "#3e2723"; // smokestack
+    ctx.fillRect(8, 6, 8, 16);
+    ctx.fillRect(6, 4, 12, 4);
+    ctx.fillStyle = "rgba(200,200,200,0.5)"; // steam puff
+    ctx.beginPath();
+    ctx.arc(12 + Math.sin(time * 3) * 3, 0 - ((time * 25) % 12), 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = angry ? "#ff6d00" : "#ffb74d"; // firebox glow
+    ctx.fillRect(22, 36, 12, 6);
+    ctx.fillStyle = "#9e9e9e"; // drill bit, spinning
+    var spin = Math.floor(time * (angry ? 30 : 12)) % 2;
+    ctx.beginPath();
+    ctx.moveTo(42, 24);
+    ctx.lineTo(62, 35);
+    ctx.lineTo(42, 46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#424242";
+    ctx.lineWidth = 2;
+    for (var g = 0; g < 3; g++) {
+      ctx.beginPath();
+      ctx.moveTo(44 + g * 6, 26 + g * 3 + spin * 2);
+      ctx.lineTo(44 + g * 6, 44 - g * 3 - spin * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+
+  // World 3: The Clear-Cutter. A logging robot that flattens the jungle:
+  // tall yellow body, a claw arm, and a huge spinning saw blade.
+  function drawClearCutter(ctx, state, angry, time) {
+    treads(ctx);
+    ctx.fillStyle = "#f9a825"; // body
+    ctx.fillRect(6, 14, 34, 34);
+    ctx.fillStyle = "#212121"; // hazard stripes
+    for (var s = 0; s < 4; s++) ctx.fillRect(8 + s * 8, 42, 4, 6);
+    ctx.fillStyle = "#263238"; // cab window
+    ctx.fillRect(12, 18, 20, 10);
+    ctx.fillStyle = angry ? "#ff1744" : "#76ff03";
+    ctx.fillRect(24, 21, 6, 4);
+    ctx.fillStyle = "#455a64"; // arm
+    ctx.fillRect(38, 24, 10, 5);
+    var a = time * (angry ? 20 : 8); // saw blade
+    ctx.fillStyle = "#cfd8dc";
+    ctx.beginPath();
+    for (var t = 0; t < 16; t++) {
+      var r = t % 2 ? 9 : 13;
+      var ang = a + (t * Math.PI) / 8;
+      ctx.lineTo(50 + Math.cos(ang) * r, 27 + Math.sin(ang) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#546e7a";
+    ctx.beginPath();
+    ctx.arc(50, 27, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // World 4: The Machine King. A heavy iron robot with a molten-gold crown, a cape of chains
+  // and a red royal eye.
+  function drawMachineKing(ctx, state, angry, time) {
+    treads(ctx, "#3e2723");
+    ctx.fillStyle = "#6d4c41"; // cape of chains
+    ctx.fillRect(2, 18, 8, 30);
+    ctx.fillStyle = "#4e342e"; // body
+    ctx.fillRect(8, 16, 44, 32);
+    ctx.fillStyle = "#ffb300"; // gold trim
+    ctx.fillRect(8, 30, 44, 3);
+    ctx.fillStyle = "#37474f"; // head
+    ctx.fillRect(18, 6, 26, 12);
+    ctx.fillStyle = angry ? "#ff1744" : "#ff5252";
+    ctx.fillRect(32, 9, 9, 5);
+    ctx.fillStyle = "#ffc107"; // crown
+    ctx.beginPath();
+    ctx.moveTo(18, 6);
+    ctx.lineTo(18, -4);
+    ctx.lineTo(24, 1);
+    ctx.lineTo(31, -7);
+    ctx.lineTo(38, 1);
+    ctx.lineTo(44, -4);
+    ctx.lineTo(44, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#e53935"; // jewel
+    ctx.fillRect(29, 0, 4, 4);
+    ctx.fillStyle = "#455a64"; // scepter fist
+    ctx.fillRect(50, 26, 10, 10);
+  }
+
+  // World 5: The Network. The AI overseer itself: a cold, floating white core with one
+  // watching lens, trailing cable tentacles that writhe as it moves. An original design.
+  function drawNetwork(ctx, state, angry, time) {
+    ctx.strokeStyle = "#455a64"; // tentacles
+    ctx.lineWidth = 4;
+    for (var t = 0; t < 5; t++) {
+      var bx = 8 + t * 11;
+      ctx.beginPath();
+      ctx.moveTo(bx, 34);
+      ctx.quadraticCurveTo(bx + Math.sin(time * 4 + t) * 8, 46, bx + Math.sin(time * 3 + t * 2) * 5, 60);
+      ctx.stroke();
+    }
+    // cables rising up out of view, as if it hangs from the whole network
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#78909c";
+    ctx.beginPath();
+    ctx.moveTo(22, 6);
+    ctx.quadraticCurveTo(18 + Math.sin(time * 2) * 4, -20, 26, -40);
+    ctx.moveTo(38, 6);
+    ctx.quadraticCurveTo(42 + Math.sin(time * 2 + 1) * 4, -20, 34, -40);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#eceff1"; // core shell
+    ctx.beginPath();
+    ctx.ellipse(30, 22, 26, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#b0bec5";
+    ctx.fillRect(6, 24, 48, 3);
+    ctx.fillStyle = "#263238"; // lens housing
+    ctx.beginPath();
+    ctx.arc(40, 20, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = angry ? "#ff1744" : "#00e5ff"; // the watching lens
+    ctx.beginPath();
+    ctx.arc(42, 20, 4 + Math.sin(time * 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // A boss's energy bolt, skimming along the floor.
+  function drawBolt(ctx, b, view, time) {
+    ctx.fillStyle = "#ff1744";
+    ctx.fillRect(b.x - view.x, b.y - view.y, b.w, b.h);
+    ctx.fillStyle = Math.floor(time * 20) % 2 ? "#ffeb3b" : "#ffffff";
+    ctx.fillRect(b.x - view.x + 4, b.y - view.y + 3, b.w - 8, b.h - 6);
   }
 
   // Draw a moving obstacle during play. view = camera.
@@ -579,6 +1120,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     } else if (e.type === "servitor") {
       if (e.state === "gone") return;
       drawServitor(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state, time);
+    } else if (e.type === "boss") {
+      drawBoss(ctx, e.x - vx, e.y - vy, e.w, e.h, e.facing, e.kind.look, e.state, e.hurtTimer > 0, time);
+      e.bolts.forEach(function (b) {
+        drawBolt(ctx, b, view, time);
+      });
     }
   }
 
@@ -593,6 +1139,46 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.globalAlpha = 1;
   }
 
+  // Train levels: the track rushing past along the bottom row of the level.
+  function drawRailBed(ctx, level, view, scale, time) {
+    var T = Jumper.config.TILE_SIZE;
+    var top = ((level.height - 1) * T - view.y + 10) * scale;
+    var C = TRAIN_STYLE;
+    ctx.fillStyle = C.bed;
+    ctx.fillRect(0, top, view.w * scale, view.h * scale - top + 400);
+    var off = ((view.x + time * TRAIN_SPEED) * scale) % (40 * scale);
+    ctx.fillStyle = C.tie;
+    for (var x = -off; x < view.w * scale; x += 40 * scale) ctx.fillRect(x, top + 2 * scale, 22 * scale, 10 * scale);
+    ctx.fillStyle = C.rail;
+    ctx.fillRect(0, top + 3 * scale, view.w * scale, 3 * scale);
+  }
+
+  // Train levels: spinning wheels under every train car (a car's bottom is a brick with nothing under it).
+  function drawWheels(ctx, level, view, scale, time, x0, x1, y0, y1) {
+    var T = Jumper.config.TILE_SIZE;
+    var s = T * scale;
+    for (var ty = y0; ty <= Math.min(y1, level.height - 2); ty++) {
+      for (var tx = x0; tx <= x1; tx++) {
+        if (level.grid[ty][tx] !== "B" || level.grid[ty + 1][tx] !== ".") continue;
+        if (tx % 2) continue; // one wheel every two tiles
+        var cx = (tx * T + T - view.x) * scale,
+          cy = ((ty + 1) * T - view.y + 8) * scale;
+        ctx.fillStyle = TRAIN_STYLE.wheel;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = TRAIN_STYLE.hub;
+        ctx.lineWidth = 2 * scale;
+        var a = -time * 20;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * 7 * scale, cy + Math.sin(a) * 7 * scale);
+        ctx.lineTo(cx - Math.cos(a) * 7 * scale, cy - Math.sin(a) * 7 * scale);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    }
+  }
+
   // Draw the sky and every visible block of the level.
   // view = { x, y, w, h } is the area of the level (in level pixels) that is on screen.
   // scale = how many screen pixels per level pixel (the editor uses this for zoom).
@@ -600,8 +1186,16 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     options = options || {};
     var T = Jumper.config.TILE_SIZE;
     var s = T * scale;
-    ctx.fillStyle = STYLE.sky;
-    ctx.fillRect(0, 0, view.w * scale, view.h * scale);
+    if (scale === 1) {
+      drawBackground(ctx, level.theme, view.w, view.h, view.x, view.y, options.time, level.train);
+    } else {
+      // zoomed (editor): just the sky colours, scenery would look odd stretched
+      var th = themeStyle(level.theme);
+      ctx.fillStyle = th.sky[Math.floor(th.sky.length / 2)];
+      ctx.fillRect(0, 0, view.w * scale, view.h * scale);
+    }
+    palette = Object.assign({}, STYLE.tiles, themeStyle(level.theme).tiles, level.train ? { B: TRAIN_STYLE.B } : {});
+    if (level.train) drawRailBed(ctx, level, view, scale, options.time || 0);
 
     var x0 = Math.max(0, Math.floor(view.x / T));
     var y0 = Math.max(0, Math.floor(view.y / T));
@@ -615,6 +1209,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         if (ch !== ".") drawTile(ctx, ch, (tx * T - view.x) * scale, (ty * T - view.y) * scale, s, above, options.time);
       }
     }
+
+    if (level.train) drawWheels(ctx, level, view, scale, options.time || 0, x0, x1, y0, y1);
+    palette = STYLE.tiles;
 
     if (options.grid) {
       ctx.strokeStyle = STYLE.grid;
@@ -850,6 +1447,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   Jumper.render = {
     STYLE: STYLE,
+    THEME_STYLES: THEME_STYLES,
+    drawBackground: drawBackground,
     drawTile: drawTile,
     drawObject: drawObject,
     drawLevel: drawLevel,
@@ -857,6 +1456,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     drawJohnHenry: drawJohnHenry,
     drawRobot: drawEnemyBody,
     drawServitor: drawServitor,
+    drawBoss: drawBoss,
     drawDataCenter: drawDataCenter,
     drawEntity: drawEntity,
     drawParticles: drawParticles,

@@ -29,7 +29,26 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     crusher: { shakeTime: 0.25, fallAccel: 3000, maxFallSpeed: 1200, waitTime: 1.0, riseSpeed: 100, cooldown: 0.6 },
     enemy: { speed: 60, width: 26, height: 22, stompBounce: 480 }, // sweeper bot
     servitor: { speed: 45, width: 24, height: 30, stunnedHeight: 16, stunTime: 4, slideSpeed: 420, kickGrace: 0.25 },
+    // Shared boss numbers. Each world's boss changes some of these in BOSSES below.
+    boss: { width: 60, height: 60, hurtTime: 1.0, windupTime: 0.7, dizzyTime: 1.6, boltSpeed: 220, boltWidth: 18, boltHeight: 10 },
   };
+
+  // The bosses, one per world (picked by the level's theme). PLACEHOLDERS: they all share the same
+  // simple pattern (see Boss below), so each one can be given its own moves later.
+  //   hp          = how many stomps it takes
+  //   walkSpeed   = speed while it patrols
+  //   chargeSpeed = speed of its charge (it rams the wall and gets dizzy: that's your chance)
+  //   walkTime    = seconds of patrolling between charges
+  //   boltEvery   = seconds between the low energy bolts it fires along the floor (0 = never)
+  //   look        = which drawing render.js uses for it (drawBoss)
+  var BOSSES = {
+    desert: { name: "The Tech CEO", look: "ceo", hp: 3, walkSpeed: 70, chargeSpeed: 300, walkTime: 2.6, boltEvery: 0 },
+    canyon: { name: "The Machine", look: "drill", hp: 3, walkSpeed: 80, chargeSpeed: 330, walkTime: 2.4, boltEvery: 3.2 },
+    jungle: { name: "The Clear-Cutter", look: "cutter", hp: 4, walkSpeed: 90, chargeSpeed: 350, walkTime: 2.2, boltEvery: 2.8 },
+    factory: { name: "The Machine King", look: "king", hp: 4, walkSpeed: 100, chargeSpeed: 380, walkTime: 2.0, boltEvery: 2.4 },
+    machine: { name: "The Network", look: "network", hp: 5, walkSpeed: 110, chargeSpeed: 410, walkTime: 1.8, boltEvery: 2.0 },
+  };
+  BOSSES.classic = BOSSES.desert;
 
   var DIR_VECTORS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -414,6 +433,131 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return true; // world.interact decides between stomp, kick and getting hurt
   };
 
+  // ---------- Boss ----------
+  // A big robot guarding the data center. Its pattern (the same for every boss, for now):
+  //   1. "walk":   patrols toward John Henry, now and then firing a low bolt along the floor (jump it).
+  //   2. "windup": stops and shakes for a moment...
+  //   3. "charge": ...then rams across the arena until it hits a wall,
+  //   4. "dizzy":  and stands there stunned. Jump on its head!
+  // Each stomp takes one hit point; after a stomp it flashes and can't be hurt for a moment.
+  // Touching it any other way kills you. When its hit points run out it blows up, and
+  // John Henry gets to smash the data center (game.js sees world.bossDefeated).
+  function Boss(o, level) {
+    var c = OBSTACLES.boss;
+    var kind = BOSSES[(level && level.theme) || "classic"] || BOSSES.classic;
+    this.type = "boss";
+    this.kind = kind;
+    this.name = kind.name;
+    this.maxHp = kind.hp;
+    this.hp = kind.hp;
+    this.w = c.width;
+    this.h = c.height;
+    this.x = o.x * T() + (2 * T() - this.w) / 2;
+    this.y = (o.y + 2) * T() - this.h;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = -1;
+    this.state = "walk"; // walk -> windup -> charge -> dizzy -> walk ...  (hp 0: "broken")
+    this.timer = kind.walkTime;
+    this.hurtTimer = 0; // flashing after a hit: can't be hurt (and doesn't hurt you)
+    this.boltTimer = kind.boltEvery;
+    this.bolts = [];
+  }
+  Boss.prototype.update = function (dt, world) {
+    var c = OBSTACLES.boss;
+    var k = this.kind;
+    var p = world.player;
+    var level = world.level;
+    this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+
+    // Bolts fly straight along the floor until they hit a wall.
+    this.bolts = this.bolts.filter(function (b) {
+      b.x += b.vx * dt;
+      var tx = Math.floor((b.vx > 0 ? b.x + b.w : b.x) / T());
+      return !Jumper.physics.isSolidTile(level, tx, Math.floor((b.y + b.h / 2) / T()));
+    });
+
+    if (this.state === "broken") {
+      this.timer -= dt;
+      return;
+    }
+    var towardPlayer = p && p.x + p.w / 2 < this.x + this.w / 2 ? -1 : 1;
+    if (this.state === "walk") {
+      this.facing = towardPlayer;
+      this.vx = this.facing * k.walkSpeed;
+      this.timer -= dt;
+      if (k.boltEvery > 0) {
+        this.boltTimer -= dt;
+        if (this.boltTimer <= 0) {
+          this.boltTimer = k.boltEvery;
+          this.bolts.push({
+            x: this.facing > 0 ? this.x + this.w : this.x - c.boltWidth,
+            y: this.y + this.h - c.boltHeight - 6,
+            w: c.boltWidth,
+            h: c.boltHeight,
+            vx: this.facing * c.boltSpeed,
+          });
+        }
+      }
+      if (this.timer <= 0) {
+        this.state = "windup";
+        this.timer = c.windupTime;
+      }
+    } else if (this.state === "windup") {
+      this.vx = 0;
+      this.facing = towardPlayer;
+      this.timer -= dt;
+      if (this.timer <= 0) this.state = "charge";
+    } else if (this.state === "charge") {
+      this.vx = this.facing * k.chargeSpeed;
+    } else if (this.state === "dizzy") {
+      this.vx = 0;
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = "walk";
+        this.timer = k.walkTime;
+      }
+    }
+
+    this.vy = Math.min(this.vy + Jumper.config.physics.gravity * dt, Jumper.config.physics.maxFallSpeed);
+    var dir = this.vx < 0 ? -1 : 1;
+    var hitWall = Jumper.physics.moveX(this, level, dt, []);
+    Jumper.physics.moveY(this, level, dt, false, []);
+    if (hitWall && this.state === "charge") {
+      this.state = "dizzy";
+      this.timer = c.dizzyTime;
+      this.facing = -dir;
+      world.shake = Math.max(world.shake || 0, 0.3);
+    }
+  };
+  // Called when John Henry lands on its head.
+  Boss.prototype.stomp = function (world) {
+    if (this.hurtTimer > 0 || this.state === "broken") return false;
+    this.hp--;
+    this.hurtTimer = OBSTACLES.boss.hurtTime;
+    this.bolts = [];
+    if (this.hp <= 0) {
+      this.state = "broken";
+      this.timer = 1.2;
+      this.vx = 0;
+      world.bossDefeated = true;
+      world.shake = 0.6;
+    } else {
+      // Angry now: skip straight to the next charge.
+      this.state = "windup";
+      this.timer = OBSTACLES.boss.windupTime;
+    }
+    return true;
+  };
+  Boss.prototype.solid = function () {
+    return null;
+  };
+  Boss.prototype.hurts = function (p) {
+    if (this.bolts.some(function (b) { return overlaps(p, b); })) return true;
+    if (this.state === "broken" || this.hurtTimer > 0) return false;
+    return overlaps(p, this);
+  };
+
   // Is there ground just ahead of a walker's front foot? (So it can turn around at ledges.)
   function groundAhead(body, level, dir, landing) {
     var s = T();
@@ -431,6 +575,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     crusher: Crusher,
     enemy: Enemy,
     servitor: Servitor,
+    boss: Boss,
   };
 
   // ---------- The world: all entities together ----------
@@ -444,7 +589,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       entities: [],
     };
     level.objects.forEach(function (o) {
-      if (CONSTRUCTORS[o.type]) world.entities.push(new CONSTRUCTORS[o.type](o));
+      if (CONSTRUCTORS[o.type]) world.entities.push(new CONSTRUCTORS[o.type](o, level));
     });
 
     // Boxes the player collides with this step. Each remembers which entity it belongs to.
@@ -513,6 +658,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           }
           continue;
         }
+        if (e.type === "boss") {
+          var onBody = e.state !== "broken" && e.hurtTimer === 0 && overlaps(player, e);
+          if (onBody && fromAbove) {
+            e.stomp(world);
+            player.vy = -OBSTACLES.enemy.stompBounce * 1.1;
+            player.jumpCutAvailable = true;
+            result = "stomp";
+            continue;
+          }
+          return "die";
+        }
         if (e.type === "enemy" && fromAbove) {
           e.state = "squashed";
           e.timer = 0.4;
@@ -526,8 +682,28 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       return result;
     };
 
+    // The boss of this level, if it has one.
+    world.boss = null;
+    world.entities.forEach(function (e) {
+      if (e.type === "boss") world.boss = e;
+    });
+
+    // One full step of play for the player: obstacles move, the player moves, then we check
+    // what the player touched. The game (game.js) and the automated level checks (tests/) both
+    // use this, so the checks play by exactly the same rules as you do.
+    // Returns "die" if the player died this step, otherwise null.
+    world.playStep = function (player, input, dt) {
+      world.update(dt, player);
+      if (world.interact(player, player.y + player.h) === "die") return "die";
+      var prevBottom = player.y + player.h;
+      var events = Jumper.physics.step(player, world.level, input, dt, world.solids());
+      if (events.indexOf("die") >= 0) return "die";
+      if (world.interact(player, prevBottom) === "die") return "die";
+      return null;
+    };
+
     return world;
   }
 
-  Jumper.world = { OBSTACLES: OBSTACLES, create: createWorld };
+  Jumper.world = { OBSTACLES: OBSTACLES, BOSSES: BOSSES, create: createWorld };
 })();

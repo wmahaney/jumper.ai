@@ -1,4 +1,4 @@
-// Level 1: The Rail Yard. The first level of the main game: a gentle start that introduces
+// 1-1: The Rail Yard. The first level of the main game: a gentle start that introduces
 // sweeper bots, servitors, gaps and a few hazards, ending at a data center to smash.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
@@ -6,7 +6,8 @@
 Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
-  "name": "Level 1: The Rail Yard",
+  "name": "1-1: The Rail Yard",
+  "theme": "desert",
   "width": 124,
   "height": 17,
   "tiles": [

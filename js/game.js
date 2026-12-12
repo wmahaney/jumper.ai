@@ -47,6 +47,7 @@
     state.player = J.physics.createPlayerAtTile(state.respawn.x, state.respawn.y);
     state.player.jumpHeld = J.input.read().jump; // a jump key still held from the menu shouldn't jump
     state.world = J.world.create(state.level);
+    state.bossTimer = 0;
     state.spawnPop = 0.25;
   }
 
@@ -123,18 +124,15 @@
 
     if (state.ending) return updateEnding(dt);
 
-    // 1. Move obstacles (and carry the player if standing on a moving one).
-    world.update(dt, p);
-    if (world.interact(p, p.y + p.h) === "die") return die();
-
-    // 2. Move the player, colliding with blocks and with solid obstacles.
-    var prevBottom = p.y + p.h;
-    var events = J.physics.step(p, state.level, input, dt, world.solids());
-    if (events.indexOf("die") >= 0) return die();
-
-    // 3. Touching obstacles and enemies after moving.
-    if (world.interact(p, prevBottom) === "die") return die();
+    // Move obstacles, move the player, and check what they touched (see playStep in world.js).
+    if (world.playStep(p, input, dt) === "die") return die();
     touchObjects(p);
+    // Beating a boss ends the level: John Henry goes straight for the data center.
+    if (world.bossDefeated && !state.ending && !state.complete) {
+      if (!state.bossTimer) state.bossTimer = 1.2;
+      state.bossTimer -= dt;
+      if (state.bossTimer <= 0) startEnding();
+    }
   }
 
   // Coins, checkpoints and the goal.
@@ -179,13 +177,20 @@
     var p = state.player;
     var e = state.ending;
     var walking = e.phase === "walk";
-    var input = { left: false, right: walking, jump: false, down: false };
+    // Walk toward the data center (it's usually to the right, but in a boss arena it could be behind you).
+    var dcLeft = e.dc.x * T,
+      dcRight = (e.dc.x + 3) * T;
+    var goLeft = p.x > dcRight;
+    var input = { left: walking && goLeft, right: walking && !goLeft, jump: false, down: false };
     state.world.update(dt, p);
     J.physics.step(p, state.level, input, dt, state.world.solids());
     p.dead = false; // nothing can hurt John Henry now
 
     if (e.phase === "walk") {
-      if (p.x + p.w >= e.dc.x * T - 4 || p.vx === 0) {
+      e.timer += dt;
+      if (goLeft) p.facing = -1;
+      var arrived = goLeft ? p.x <= dcRight + 4 : p.x + p.w >= dcLeft - 4;
+      if (arrived || (p.vx === 0 && e.timer > 0.2)) {
         e.phase = "smash";
         e.timer = 0.45;
         p.vx = 0;
@@ -238,6 +243,14 @@
     var name = J.save.CAMPAIGN[state.campaignIndex];
     if (save.completed.indexOf(name) < 0) save.completed.push(name);
     J.save.update(state.slot, { completed: save.completed });
+  }
+
+  // Did we just beat the last level (the boss) of a world?
+  function worldCleared() {
+    var w = J.save.worldOf(state.level.name);
+    if (w < 0) return false;
+    var levels = J.save.WORLDS[w].levels;
+    return levels[levels.length - 1] === state.level.name;
   }
 
   function hasNextLevel() {
@@ -335,13 +348,33 @@
     ctx.font = "16px sans-serif";
     ctx.fillText("   Time " + state.time.toFixed(1) + "s", dx, 22);
 
+    // The boss's name and health bar along the top right.
+    var boss = state.world.boss;
+    if (boss && !state.complete) {
+      var bw = 260,
+        bx = VIEW_W - bw - 12;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(bx - 6, 8, bw + 12, 44);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(boss.name, bx, 21);
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(bx, 32, bw, 12);
+      ctx.fillStyle = "#ff5252";
+      ctx.fillRect(bx, 32, (bw * Math.max(0, boss.hp)) / boss.maxHp, 12);
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1;
+      for (var seg = 0; seg < boss.maxHp; seg++) ctx.strokeRect(bx + (seg * bw) / boss.maxHp + 0.5, 32.5, bw / boss.maxHp - 1, 11);
+    }
+
     if (state.complete) {
       ctx.fillStyle = "rgba(0,0,0,0.55)";
       ctx.fillRect(0, VIEW_H / 2 - 70, VIEW_W, 140);
       ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
       ctx.font = "bold 36px sans-serif";
-      ctx.fillText("Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
+      ctx.fillText(worldCleared() ? J.save.WORLDS[J.save.worldOf(state.level.name)].name.split(":")[0] + " cleared!" : "Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
       ctx.font = "20px sans-serif";
       ctx.fillText(
         "Deaths " + state.deaths + "   ·   Coins " + coins + "/" + state.totalCoins + "   ·   Time " + state.time.toFixed(1) + "s",
@@ -436,12 +469,34 @@
     }
   }
 
-  J.builtInLevels.forEach(function (data, i) {
-    var opt = document.createElement("option");
-    opt.value = String(i);
-    opt.textContent = data.name || "Level " + (i + 1);
-    select.appendChild(opt);
-  });
+  // The Level menu at the top: one group per world, then the extra levels.
+  (function () {
+    var groups = J.save.WORLDS.map(function (w) {
+      var g = document.createElement("optgroup");
+      g.label = w.name;
+      return g;
+    });
+    var extras = document.createElement("optgroup");
+    extras.label = "Extras and test levels";
+    var byGroup = J.save.WORLDS.map(function () {
+      return [];
+    });
+    J.builtInLevels.forEach(function (data, i) {
+      var opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = data.name || "Level " + (i + 1);
+      var w = J.save.worldOf(data.name);
+      if (w >= 0) byGroup[w][J.save.WORLDS[w].levels.indexOf(data.name)] = opt;
+      else extras.appendChild(opt);
+    });
+    groups.forEach(function (g, w) {
+      byGroup[w].forEach(function (opt) {
+        if (opt) g.appendChild(opt);
+      });
+      if (g.children.length) select.appendChild(g);
+    });
+    if (extras.children.length) select.appendChild(extras);
+  })();
 
   select.addEventListener("change", function () {
     if (select.value === "custom") return;
@@ -525,11 +580,16 @@
       menu.lastErasePick = item.index;
       menu.confirmErase = item.index;
       return;
+    } else if (item.action === "world") {
+      menu.screen = "worldlevels";
+      menu.world = item.index;
+      menu.index = 0;
     } else if (item.action === "level") {
       playBuiltIn(item.index);
     } else if (item.action === "levels" || item.action === "controls") {
+      menu.index = item.action === "levels" && menu.screen === "worldlevels" ? Math.max(0, menu.world) : 0;
+      if (menu.world < 0 && item.action === "levels" && menu.screen === "worldlevels") menu.index = J.save.WORLDS.length;
       menu.screen = item.action;
-      menu.index = 0;
     } else if (item.action === "editor") {
       window.location.href = "editor.html";
     } else if (item.action === "back") {
@@ -587,6 +647,7 @@
     else if (e.code === "ArrowUp" || e.code === "KeyW") menu.index = (menu.index - 1 + items.length) % items.length;
     else if (e.code === "Enter" || e.code === "Space" || e.code === "KeyZ") choose(items[menu.index]);
     else if (e.code === "Escape" && menu.screen === "erase") choose({ action: "files" });
+    else if (e.code === "Escape" && menu.screen === "worldlevels") choose({ action: "levels" });
     else if (e.code === "Escape" && menu.screen !== "main") choose({ action: "back" });
     else return;
     e.preventDefault();
