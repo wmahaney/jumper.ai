@@ -1,5 +1,5 @@
 // 1-4: Boss - The Tech CEO
-// The Tech CEO: rides his walker pod across the arena and charges. Jump over him, then stomp him while he's dizzy. 3 hits.
+// The Tech CEO: stands on his pedestal sending out drones and minions. Bounce on a drone (or jump from the ledge) to land on him. Each hit makes him shield, throw you back and fire more drones. 3 hits.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -25,21 +25,21 @@ Jumper.registerLevel({
     "..............................................................##",
     "##############################................................##",
     "##############################................................##",
-    "##############################................................##",
-    "##############################................................##",
-    "##############################................................##",
+    "##############################..........----.....BBB..........##",
+    "##############################...................BBB..........##",
+    "##############################...................BBB..........##",
     "################################################################",
     "################################################################"
   ],
   "objects": [
     {"type":"spawn","x":2,"y":9},
+    {"type":"checkpoint","x":27,"y":9},
     {"type":"coin","x":8,"y":8},
     {"type":"coin","x":9,"y":8},
     {"type":"coin","x":10,"y":8},
     {"type":"coin","x":11,"y":8},
     {"type":"enemy","x":14,"y":9},
-    {"type":"checkpoint","x":27,"y":9},
-    {"type":"boss","x":52,"y":13},
-    {"type":"datacenter","x":57,"y":11}
+    {"type":"boss","x":49,"y":10},
+    {"type":"datacenter","x":56,"y":11}
   ]
 });

@@ -1,5 +1,5 @@
 // 4-2: Assembly Line
-// Where the robots are built: crushers stamp in rows, oil slicks, and robots come off the line in squads.
+// Where the robots are built: crushers stamp in rows, oil slicks, robots come off the line in squads, and halfway through the power fails.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -44,10 +44,10 @@ Jumper.registerLevel({
     {"type":"flamejet","x":52,"y":14,"dir":"up"},
     {"type":"flamejet","x":57,"y":14,"dir":"up"},
     {"type":"servitor","x":70,"y":14},
-    {"type":"enemy","x":74,"y":14},
-    {"type":"enemy","x":77,"y":14},
+    {"type":"gputhrower","x":76,"y":14},
     {"type":"servitor","x":80,"y":14},
     {"type":"checkpoint","x":85,"y":14},
+    {"type":"lightsout","x":88,"y":14},
     {"type":"crusher","x":90,"y":6},
     {"type":"firebar","x":96,"y":10},
     {"type":"crusher","x":99,"y":6},
@@ -57,6 +57,7 @@ Jumper.registerLevel({
     {"type":"crusher","x":131,"y":6},
     {"type":"firebar","x":145,"y":11},
     {"type":"checkpoint","x":151,"y":14},
+    {"type":"lightson","x":150,"y":14},
     {"type":"servitor","x":156,"y":14},
     {"type":"enemy","x":159,"y":14},
     {"type":"servitor","x":162,"y":14},

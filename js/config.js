@@ -15,9 +15,15 @@ Jumper.config = {
   // Fixed steps make jumps the same height on every computer.
   FIXED_STEP: 1 / 60,
 
+  // Size of the game screen in pixels (must match the canvas in index.html).
+  VIEW_WIDTH: 960,
+  VIEW_HEIGHT: 540,
+
   player: {
     width: 24, // hitbox width (a bit narrower than a tile so you fit through 1-tile gaps)
     height: 30, // hitbox height (a bit shorter than a tile so you fit under 1-tile ceilings)
+    hearts: 2, // hits you can take per life (the last one kills you). Nothing refills them; dying does
+    hurtTime: 1.5, // seconds of flashing after a hit, when nothing can hurt you
   },
 
   physics: {

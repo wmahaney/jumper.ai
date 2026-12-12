@@ -8,7 +8,7 @@ Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
   "name": "5-2: The Server Spires",
-  "theme": "machine",
+  "theme": "machinedeep",
   "train": false,
   "width": 44,
   "height": 48,

@@ -59,13 +59,18 @@ function cloneWorld(w, level) {
     const c = Object.create(Object.getPrototypeOf(e));
     for (const k of Object.keys(e)) {
       const v = e[k];
-      c[k] = Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? { ...x } : x)) : v;
+      if (k === "world") c[k] = nw;
+      else c[k] = Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? { ...x } : x)) : v;
     }
     return c;
   });
-  nw.time = w.time;
-  nw.shake = w.shake;
-  nw.bossDefeated = w.bossDefeated;
+  // Copy the rest of the world's state (time, scrolling, kills, boss phase...).
+  for (const k of Object.keys(w)) {
+    const v = w[k];
+    if (typeof v === "function" || ["entities", "level", "boss", "player"].includes(k)) continue;
+    nw[k] = Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v;
+  }
+  if (w.level !== level) nw.level.grid = w.level.grid.map((r) => r.slice()); // blocks a boss changed
   nw.boss = nw.entities.find((e) => e.type === "boss") || null;
   return nw;
 }
@@ -132,7 +137,11 @@ function solve(data) {
   if (!goal && !hasBoss) return { error: "no end marker or boss" };
   const goalBox = goal ? { x: goal.x * T + 4, y: goal.y * T, w: T - 8, h: T } : null;
   let targets = goal ? [[goal.x, goal.y]] : [];
-  if (hasBoss) targets = [[Math.floor(world0.boss.x / T), Math.floor((world0.boss.y + world0.boss.h - 1) / T)]];
+  if (hasBoss) {
+    // Head for the data center (the boss guards it).
+    const dc = level.objects.find((o) => o.type === "datacenter");
+    targets = dc ? [[dc.x + 1, dc.y + 3]] : [[Math.floor(world0.boss.x / T), Math.floor((world0.boss.y + world0.boss.h - 1) / T)]];
+  }
   const dist = distanceMap(level, targets);
 
   const p0 = J.physics.createPlayerAtTile(spawn.x, spawn.y);
@@ -143,14 +152,14 @@ function solve(data) {
     const ty = Math.max(0, Math.min(level.height - 1, Math.floor((s.p.y + s.p.h - 1) / T)));
     let d = dist[ty][tx];
     if (d === Infinity) d = 999;
-    const hp = s.world.boss ? s.world.boss.hp : 0;
-    return -d - hp * 1000;
+    const b = s.world.boss;
+    return -d + (b ? b.progress() * 1000 : 0);
   }
   // Two moments count as "the same spot" if the player is in the same place and the obstacles
   // nearby are in roughly the same state (so waiting for a platform or a flame counts as new).
   function keyOf(s) {
     const b = s.world.boss;
-    const parts = [Math.floor(s.p.x / 16), Math.floor(s.p.y / 16), s.p.onGround ? 1 : 0, b ? b.hp + b.state : ""];
+    const parts = [Math.floor(s.p.x / 16), Math.floor(s.p.y / 16), s.p.onGround ? 1 : 0, b ? Math.floor(b.progress()) + b.state + (b.phase || "") + (b.hurtTimer > 0 ? "h" : "") : ""];
     for (const e of s.world.entities) {
       if (Math.abs(e.x - s.p.x) > 10 * T || Math.abs(e.y - s.p.y) > 8 * T) continue;
       if (e.type === "platform") parts.push(Math.round(e.x / 24) + "/" + Math.round(e.y / 24));
@@ -158,7 +167,15 @@ function solve(data) {
       else if (e.type === "firebar") parts.push(Math.floor(((e.angle % (2 * Math.PI)) / (2 * Math.PI)) * 6));
       else if (e.type === "crusher" || e.type === "crumble" || e.type === "servitor") parts.push(e.state[0]);
       else if (e.type === "enemy") parts.push(e.state[0] + Math.floor(e.x / 64));
+      else if (e.type === "train") parts.push("t" + e.state[0]);
+      else if (e.type === "fallingtree") parts.push("f" + e.state[0]);
+      else if (e.type === "gear" || e.type === "buzzbit" || e.type === "gputhrower" || e.type === "stomper")
+        parts.push(e.type[0] + e.state[0] + Math.floor(e.x / 32) + "/" + Math.floor(e.y / 32));
+      else if (e.type === "oncoming" || e.type === "shot" || e.type === "drone" || e.type === "tentacle" || e.minion)
+        parts.push(e.type[0] + Math.floor(e.x / 48) + "/" + Math.floor(e.y / 48) + (e.state ? e.state[0] : ""));
     }
+    // Trains coming from off-screen to the right still matter.
+    for (const e of s.world.entities) if (e.type === "oncoming" && Math.abs(e.x - s.p.x) > 10 * T) parts.push("o" + Math.floor(e.x / 128));
     return parts.join(",");
   }
   function add(s, parent, macro) {
@@ -192,7 +209,8 @@ function solve(data) {
       used = 0;
     for (const m of macro) {
       used++;
-      if (s.world.playStep(s.p, toInput(m), DT) === "die") {
+      if (s.world.playStep(s.p, toInput(m), DT)) {
+        // died or lost a heart: the robot only counts wins where it never gets hit
         ok = false;
         break;
       }

@@ -1,5 +1,5 @@
 // 4-3: Furnace Core
-// The heart of the factory: a climb through the furnace with fire bars, jets and fire below.
+// The forge at the heart of the factory: crucibles pour molten metal, and the floor is lava. Fall in and no heart will save you.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -8,7 +8,7 @@ Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
   "name": "4-3: Furnace Core",
-  "theme": "factory",
+  "theme": "forge",
   "train": false,
   "width": 220,
   "height": 20,
@@ -31,7 +31,7 @@ Jumper.registerLevel({
     "..................###...###...###...###############.............................################.....................##############..###...###...################.............................##############################",
     "..................###...###...###...###############.............................################.....................##############..###...###...################.............................##############################",
     "..................###...###...###...###############.............................################.....................##############..###...###...################.............................##############################",
-    "###############FFF###FFF###FFF###FFF###############FFFFFFFFFFFFFFFFFFFFFFFFFFFFF################FFFFFFFFFFFFFFFFFFFFF##############FF###FFF###FFF################FFFFFFFFFFFFFFFFFFFFFFFFFFFFF##############################",
+    "###############LLL###LLL###LLL###LLL###############LLLLLLLLLLLLLLLLLLLLLLLLLLLLL################LLLLLLLLLLLLLLLLLLLLL##############LL###LLL###LLL################LLLLLLLLLLLLLLLLLLLLLLLLLLLLL##############################",
     "############################################################################################################################################################################################################################"
   ],
   "objects": [
