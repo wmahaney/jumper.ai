@@ -7,6 +7,8 @@
 //     "format": "jumper-level",
 //     "version": 1,
 //     "name": "Flat test level",
+//     "theme": "classic",          (which world's look to use: see Jumper.THEMES in tiles.js)
+//     "train": false,              (true = the level is on top of a moving train: the scenery rushes past)
 //     "width": 60,
 //     "height": 17,
 //     "tiles": [
@@ -38,7 +40,7 @@ Jumper.level = {
       }
       grid.push(row);
     }
-    var level = { name: name || "Untitled level", width: width, height: height, grid: grid, objects: [] };
+    var level = { name: name || "Untitled level", theme: "classic", width: width, height: height, grid: grid, objects: [] };
     if (withFloor) level.objects.push({ type: "spawn", x: 2, y: height - 3 });
     return level;
   },
@@ -93,7 +95,8 @@ Jumper.level = {
       objects.push(Jumper.level.cleanObject(o, ox, oy, width, height));
     });
 
-    return { name: String(data.name || "Untitled level"), width: width, height: height, grid: grid, objects: objects };
+    var theme = Jumper.THEMES.indexOf(data.theme) >= 0 ? data.theme : "classic";
+    return { name: String(data.name || "Untitled level"), theme: theme, train: !!data.train, width: width, height: height, grid: grid, objects: objects };
   },
 
   // Turn a level back into plain JSON data, ready to save to a file.
@@ -102,6 +105,8 @@ Jumper.level = {
       format: this.FORMAT,
       version: this.VERSION,
       name: level.name,
+      theme: level.theme || "classic",
+      train: !!level.train,
       width: level.width,
       height: level.height,
       tiles: level.grid.map(function (row) {
@@ -121,6 +126,8 @@ Jumper.level = {
     lines.push('  "format": ' + JSON.stringify(data.format) + ",");
     lines.push('  "version": ' + data.version + ",");
     lines.push('  "name": ' + JSON.stringify(data.name) + ",");
+    lines.push('  "theme": ' + JSON.stringify(data.theme) + ",");
+    lines.push('  "train": ' + data.train + ",");
     lines.push('  "width": ' + data.width + ",");
     lines.push('  "height": ' + data.height + ",");
     lines.push('  "tiles": [');

@@ -31,18 +31,43 @@ That's it. There is nothing to install and no build step. Any modern browser wor
 | Back to the title menu | Esc |
 | Debug view (hitbox and physics numbers) | F3 or ` |
 
-Use the **Level** menu at the top to switch between levels:
+### The five worlds
 
-- **Level 1: The Rail Yard**: the first level of the main game. Introduces sweeper bots,
-  servitors, gaps and a few hazards, and ends at a data center for John Henry to smash.
+The main game has **five worlds**, each with **three levels and a boss**. They get harder as you go,
+and each world has its own background and block colours. Later worlds get more and more industrial.
+
+| World | Look | Levels | What's new |
+| --- | --- | --- | --- |
+| 1: The Desert Line | Desert sunset and railroad | 1-1 The Rail Yard, 1-2 Dust Devil Flats, 1-3 Water Tower Junction, 1-4 Boss: The Tech CEO | The basics: gaps, robots, first spikes, crumbling bridges, a first moving platform |
+| 2: Canyon by Night | Red rock under the moon, a trestle bridge | 2-1 Red Rock Pass, 2-2 The Long Trestle, 2-3 The Midnight Express, 2-4 Boss: The Machine | Cliffs, narrow bridges over a bottomless canyon, and a level on top of a speeding train |
+| 3: The Jungle | Vines, mossy ruins, rusty pylons | 3-1 Overgrown Line, 3-2 The Canopy Climb, 3-3 Rusted Temple, 3-4 Boss: The Clear-Cutter | Bounce pads, a tall climbing level, spikes on every wall |
+| 4: The Factory | Smokestacks, girders, molten metal | 4-1 Smelter Floor, 4-2 Assembly Line, 4-3 Furnace Core, 4-4 Boss: The Machine King | Fire floors, rows of crushers, oil slicks, moving platforms over fire |
+| 5: Machine Paradise | The AI's gleaming white-and-cyan city | 5-1 Chrome Gardens, 5-2 The Server Spires, 5-3 Paradise Gate, 5-4 Boss: The Network | Slippery chrome, a tall tower over spikes, and every trap at once |
+
+Every level ends at an **End marker** and a data center for John Henry to smash.
+In a boss level, the boss guards the data center: beat it and John Henry smashes the data center.
+
+**Bosses** are placeholders for now and all share one pattern: the boss patrols toward you
+(from World 2 on it also fires bolts along the floor: jump over them), stops and shakes, then
+charges across the arena. When it rams the wall it gets dizzy: **jump on its head**. Each stomp takes
+one bar off its health bar, and it flashes for a moment after each hit. Touching it any other way kills you.
+Bosses get tougher each world (more health, faster charges, more bolts). The numbers are in `BOSSES`
+in [`js/world.js`](js/world.js), and the drawing is `drawBoss` in [`js/render.js`](js/render.js),
+so each boss can be given its own look and moves later.
+
+**Choose level** on the title menu (or the **Level** menu at the top of the page) lets you play any level
+for free (not saved). Pick a world, then a level. Under **Extras and test levels** you'll also find:
+
 - **Flat test level**: an empty, flat floor for trying out the physics.
 - **Block sampler**: one of every basic block type.
 - **Hazard course**: every hazard and obstacle in a row, with checkpoints along the way.
+- **Bonus: Midnight Mine**: an extra canyon level in an old mine, full of crushers and fire bars.
 
 ### Save files
 
 There are three save files. Each one remembers which levels of the main game you've beaten and
-your total death count. Use **Erase a file** on the file menu to clear one (pick it twice to confirm).
+your total death count, and the file menu shows where you're up to (for example "World 2-3").
+**Play** always takes you to the next level you haven't beaten, in order: 1-1, 1-2, 1-3, the World 1 boss, then 2-1, and so on. Use **Erase a file** on the file menu to clear one (pick it twice to confirm).
 Levels picked from **Choose level** are free play and aren't saved.
 Save files live in your browser, so clearing the browser's site data erases them.
 
@@ -62,9 +87,12 @@ total is shown when you finish the level. Obstacles and enemies reset each time 
 1. Double-click **`editor.html`** (or click **Level editor** in the game).
 2. Click a block or object on the left, then click or drag on the grid to place it.
    Right-click (or drag with the right button) to erase.
-3. Click **▶ Play test** at the top to try your level in a new tab.
-4. Click **Save level file (.json)** to download your level.
-5. To play a saved level later: in the game, click **Open level file…** and pick the `.json` file.
+3. Pick the level's **Look** (which world's background and block colours it uses) under **Level** on the left.
+   Tick **On a moving train** to make the scenery rush past, like 2-3: brick blocks become train cars with wheels,
+   and gaps between them are deadly drops onto the tracks.
+4. Click **▶ Play test** at the top to try your level in a new tab.
+5. Click **Save level file (.json)** to download your level.
+6. To play a saved level later: in the game, click **Open level file…** and pick the `.json` file.
    In the editor, click **Load level file (.json)…** to keep editing it.
 
 Your work in the editor is also kept automatically in the browser, so closing the tab won't lose it.
@@ -87,6 +115,7 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 
 | Object | What it does |
 | --- | --- |
+| Boss | 2 x 2. The world's boss (which one depends on the level's **Look**). Put a Data center in the same arena: beating the boss finishes the level |
 | Player start | Where you begin. Only one per level; placing another moves it |
 | Coin | Collect them. The counter is at the top left |
 | Checkpoint | Touch it and you respawn here instead of at the start |
@@ -114,7 +143,8 @@ The left and right edges of the level are invisible walls.
 3. Open `index.html` and `editor.html` in a text editor. Near the bottom, next to the other
    `levels/...` lines, add a line like:
    `<script src="levels/my-level.js"></script>`
-4. Refresh the browser. Your level is now in the **Level** menu.
+4. Refresh the browser. Your level is now in the **Level** menu, under **Extras and test levels**.
+5. To make it part of the main game, add its name to `WORLDS` in [`js/save.js`](js/save.js).
 
 ## How the code is organised
 
@@ -126,13 +156,14 @@ The left and right edges of the level are invisible walls.
 | `js/physics.js` | The physics engine: movement, gravity, jumping, and collision with blocks |
 | `js/render.js` | All drawing, including John Henry (`drawJohnHenry`) and the robots (`drawEnemyBody`). Swap the placeholder shapes for real art here |
 | `js/title.js` | The title menu, save file menu and story screen |
-| `js/save.js` | The three save files, and the order of levels in the main game (`CAMPAIGN`) |
+| `js/save.js` | The three save files, and the five worlds and their levels in order (`WORLDS`) |
 | `js/input.js` | Keyboard controls |
 | `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top |
 | `js/game.js` | The game loop, camera, coins, checkpoints, goal, and death and respawn |
 | `js/editor.js` | The level editor |
-| `levels/` | Built-in levels |
-| `tests/` | Automated checks for the physics engine |
+| `levels/` | Built-in levels. The main game's are named after their world, e.g. `w2-3-midnight-mine.js` |
+| `tests/` | Automated checks for the physics engine, the bosses, and that every level can be beaten |
+| `tools/` | The level-solving robot (`solve-levels.js`, see below) |
 
 ### The level file format
 
@@ -150,6 +181,8 @@ and each character is one block:
 | `^` `v` `<` `>` | Spikes pointing up, down, left, right |
 | `F` | Fire |
 
+`theme` is the level's look: `classic`, `desert`, `canyon`, `jungle`, `factory` or `machine`.
+`train` is `true` for a level on top of a moving train.
 `objects` lists the objects with their tile position: `x` counts from the left, `y` counts
 from the top, and both start at 0. A flame jet also has `"dir"` (`"up"`, `"down"`, `"left"`
 or `"right"`), and a moving platform has `"toX"` and `"toY"`, the tile it travels to. See [`levels/test-level.js`](levels/test-level.js) for an example.
@@ -162,4 +195,22 @@ This needs [Node.js](https://nodejs.org) (version 22 or newer). In a terminal, i
 npm test
 ```
 
-You should see `# pass 37` and `# fail 0` at the end.
+You should see `# fail 0` at the end.
+
+### Checking that levels can be beaten (optional)
+
+There is a robot player that tries to beat every level of the main game, using the game's own physics.
+It tries short bursts of random button presses, remembers the furthest-along spot it has reached in each
+part of the level, and keeps exploring from there. When it reaches the end marker (or beats the boss),
+it saves its winning button presses in `tests/solutions/`. `npm test` replays those button presses and
+fails if they no longer win.
+
+So, **after you change a level of the main game**, run:
+
+```
+npm run solve -- 2-3
+```
+
+(use the level's number, or leave it off to do every level; it can take a few minutes). It prints
+`solved` for each level it beats. If it prints `FAILED`, it says how far it got: look there for a jump
+that's too high or too long. John Henry can jump about 3.5 blocks up and 5 blocks across at full speed.

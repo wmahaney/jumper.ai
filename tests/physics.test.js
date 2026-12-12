@@ -188,11 +188,8 @@ test("loading rejects files that are not levels", () => {
 });
 
 test("built-in levels load without errors", () => {
-  require(path.join(__dirname, "..", "levels", "level-1.js"));
-  require(path.join(__dirname, "..", "levels", "test-level.js"));
-  require(path.join(__dirname, "..", "levels", "block-sampler.js"));
-  require(path.join(__dirname, "..", "levels", "hazard-course.js"));
-  assert.ok(J.builtInLevels.length >= 4);
+  require(path.join(__dirname, "..", "tools", "sim.js")).loadGame(); // every level listed in index.html
+  assert.ok(J.builtInLevels.length >= 23);
   for (const data of J.builtInLevels) {
     const level = J.level.fromJSON(data);
     assert.ok(level.objects.some((o) => o.type === "spawn"), `${level.name} should have a player start`);
@@ -461,12 +458,16 @@ test("save files: create, track progress and deaths, erase", () => {
   assert.equal(S.nextLevel(S.get(0)), 1);
   assert.match(S.describe(0), /3 deaths/);
   assert.equal(S.get(1), null, "other files are untouched");
+  assert.match(S.describe(0), /World 1-2/);
   S.erase(0);
   assert.equal(S.get(0), null);
+  // Saves made before the levels were renamed still count Level 1 as finished.
+  store["jumper.saveFiles"] = JSON.stringify([{ completed: ["Level 1: The Rail Yard"], deaths: 2 }, null, null]);
+  assert.equal(S.nextLevel(S.get(0)), 1);
 });
 
 test("level 1 ends with an end marker and a data center", () => {
-  const level = J.level.fromJSON(J.builtInLevels.find((l) => l.name === "Level 1: The Rail Yard"));
+  const level = J.level.fromJSON(J.builtInLevels.find((l) => l.name === "1-1: The Rail Yard"));
   const goal = level.objects.find((o) => o.type === "goal");
   const dc = level.objects.find((o) => o.type === "datacenter");
   assert.ok(goal && dc && dc.x > goal.x, "data center should be past the end marker");
