@@ -1,6 +1,6 @@
 // world.js
 // The obstacles that move or change during play: flame jets, fire bars, moving platforms,
-// crumbling blocks, crushers and walker enemies.
+// crumbling blocks, crushers and AI robot enemies.
 //
 // Each obstacle is an "entity": a small object that remembers its own state
 // (where it is, whether it is on or off...) and has these functions:
@@ -279,7 +279,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return this.state === "falling" && overlaps(p, this);
   };
 
-  // ---------- Walker enemy ----------
+  // ---------- AI robot enemy ----------
   // Walks back and forth, turning at walls and ledges. Jump on its head to defeat it.
   function Enemy(o) {
     var c = OBSTACLES.enemy;
