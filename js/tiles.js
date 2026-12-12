@@ -40,14 +40,16 @@ Jumper.objectTypes = {
   spawn: { name: "Player start", unique: true }, // only one per level
   coin: { name: "Coin" },
   checkpoint: { name: "Checkpoint" },
-  goal: { name: "Goal flag" },
+  goal: { name: "End marker" }, // touch it to finish the level (and smash the data center, if there is one)
+  datacenter: { name: "Data center", w: 3, h: 4 }, // the AI's data center: John Henry smashes it at the end
 
   flamejet: { name: "Flame jet", obstacle: true, hasDir: true }, // shoots fire on a timer
   firebar: { name: "Fire bar", obstacle: true }, // a line of fireballs spinning around a block
   platform: { name: "Moving platform", obstacle: true, hasPath: true, w: 3 }, // rides back and forth
   crumble: { name: "Crumbling block", obstacle: true }, // falls away soon after you step on it
   crusher: { name: "Crusher", obstacle: true, w: 2, h: 2 }, // drops when you walk underneath
-  enemy: { name: "AI robot", obstacle: true }, // rolls back and forth; jump on it to defeat it
+  enemy: { name: "Sweeper bot", obstacle: true }, // rolls back and forth; jump on it to defeat it
+  servitor: { name: "Servitor", obstacle: true }, // stomp to stun it, then kick it into other robots
 };
 
 Jumper.DIRECTIONS = ["up", "right", "down", "left"];
