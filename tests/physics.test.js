@@ -6,7 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-for (const f of ["config.js", "tiles.js", "level.js", "physics.js"]) {
+for (const f of ["config.js", "tiles.js", "level.js", "physics.js", "world.js"]) {
   require(path.join(__dirname, "..", "js", f));
 }
 const J = globalThis.Jumper;
@@ -190,7 +190,8 @@ test("loading rejects files that are not levels", () => {
 test("built-in levels load without errors", () => {
   require(path.join(__dirname, "..", "levels", "test-level.js"));
   require(path.join(__dirname, "..", "levels", "block-sampler.js"));
-  assert.ok(J.builtInLevels.length >= 2);
+  require(path.join(__dirname, "..", "levels", "hazard-course.js"));
+  assert.ok(J.builtInLevels.length >= 3);
   for (const data of J.builtInLevels) {
     const level = J.level.fromJSON(data);
     assert.ok(level.objects.some((o) => o.type === "spawn"), `${level.name} should have a player start`);
@@ -204,4 +205,195 @@ test("flat test level: player can run the whole length without getting stuck", (
   run(p, level, { ...IDLE, right: true }, 60 * 15);
   assert.equal(p.x + p.w, level.width * T, "should reach the right edge");
   assert.equal(p.dead, false);
+});
+
+// ---------- Hazards and obstacles ----------
+
+function makeLevelWith(rows, objects) {
+  return J.level.fromJSON({ tiles: rows, objects: objects || [] });
+}
+
+// Runs one game step the same way js/game.js does. Returns "die", "stomp" or null.
+function gameStep(p, level, world, input) {
+  world.update(DT, p);
+  if (world.interact(p, p.y + p.h) === "die") return "die";
+  const prevBottom = p.y + p.h;
+  const events = J.physics.step(p, level, input, DT, world.solids());
+  if (events.includes("die")) return "die";
+  return world.interact(p, prevBottom);
+}
+
+function runGame(p, level, world, input, frames) {
+  const results = [];
+  for (let i = 0; i < frames; i++) {
+    const r = gameStep(p, level, world, input);
+    if (r) results.push(r);
+    if (r === "die") break;
+  }
+  return results;
+}
+
+const wide = (n, ch = ".") => "".padEnd(n, ch);
+
+test("fire blocks kill the player", () => {
+  const level = makeLevel([wide(10), wide(10), "....FF....", wide(10, "#")]);
+  const p = J.physics.createPlayerAtTile(4, 0);
+  assert.ok(run(p, level, IDLE, 60).includes("die"));
+});
+
+test("spikes pointing down kill you when you jump into them", () => {
+  const level = makeLevel([wide(10), "vvvvvvvvvv", wide(10), wide(10), wide(10, "#")]);
+  const p = J.physics.createPlayerAtTile(4, 3);
+  run(p, level, IDLE, 5);
+  assert.ok(run(p, level, { ...IDLE, jump: true }, 40).includes("die"));
+});
+
+test("spikes pointing left kill you when you walk into them", () => {
+  const level = makeLevel([wide(10), ".......<..", wide(10, "#")]);
+  const p = J.physics.createPlayerAtTile(2, 1);
+  assert.ok(run(p, level, { ...IDLE, right: true }, 120).includes("die"));
+});
+
+test("flame jet only hurts while its flame is on", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "flamejet", x: 5, y: 3, dir: "up" }]);
+  const world = J.world.create(level);
+  const c = J.world.OBSTACLES.flameJet;
+  const jet = world.entities[0];
+  const victim = { x: 5 * T + 4, y: 2 * T, w: 24, h: 30 };
+  world.time = c.warnTime + 0.1 - DT;
+  world.update(DT, null);
+  assert.equal(jet.phase, "on");
+  assert.equal(jet.hurts(victim, world), true);
+  world.time = c.warnTime + c.onTime + 0.2 - DT;
+  world.update(DT, null);
+  assert.equal(jet.phase, "off");
+  assert.equal(jet.hurts(victim, world), false);
+});
+
+test("flame jet nozzle is solid and can be stood on", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "flamejet", x: 4, y: 2, dir: "right" }]);
+  const world = J.world.create(level);
+  const p = J.physics.createPlayerAtTile(4, 0);
+  for (let i = 0; i < 60; i++) {
+    world.update(DT, p);
+    J.physics.step(p, level, IDLE, DT, world.solids());
+  }
+  assert.equal(p.y + p.h, 2 * T);
+});
+
+test("fire bar spins and its fireballs hurt", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "firebar", x: 4, y: 1 }]);
+  const world = J.world.create(level);
+  const bar = world.entities[0];
+  const ball = bar.balls()[3];
+  const victim = { x: ball.x - 12, y: ball.y - 15, w: 24, h: 30 };
+  assert.equal(bar.hurts(victim), true);
+  for (let i = 0; i < 30; i++) world.update(DT, null); // half a second later it has moved on
+  assert.equal(bar.hurts(victim), false);
+});
+
+test("moving platform carries the player", () => {
+  const level = makeLevelWith([wide(20), wide(20), wide(20), wide(20), wide(20), wide(20)], [{ type: "platform", x: 2, y: 4, toX: 12, toY: 4 }]);
+  const world = J.world.create(level);
+  const p = J.physics.createPlayerAtTile(3, 2);
+  const results = runGame(p, level, world, IDLE, 60 * 2);
+  assert.ok(!results.includes("die"), "should not fall off");
+  assert.ok(p.onGround && p.groundSolid && p.groundSolid.entity.type === "platform");
+  assert.ok(p.x > 3 * T + 60, "should have been carried to the right, x = " + p.x);
+});
+
+test("vertical moving platform lifts the player", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "platform", x: 3, y: 5, toX: 3, toY: 1 }]);
+  const world = J.world.create(level);
+  const p = J.physics.createPlayerAtTile(4, 4);
+  runGame(p, level, world, IDLE, 60 * 2);
+  assert.ok(p.y + p.h < 4 * T, "should have gone up");
+  assert.equal(p.dead, false);
+});
+
+test("crumbling block falls after you stand on it, then comes back", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10), wide(10), wide(10), wide(10)], [{ type: "crumble", x: 4, y: 3 }]);
+  const world = J.world.create(level);
+  const block = world.entities[0];
+  const p = J.physics.createPlayerAtTile(4, 2);
+  runGame(p, level, world, IDLE, 20);
+  assert.equal(block.state, "shaking");
+  runGame(p, level, world, IDLE, 60);
+  assert.equal(block.state, "falling");
+  assert.ok(p.y > 3 * T, "player should be falling too");
+  for (let i = 0; i < 60 * 4; i++) world.update(DT, null);
+  assert.equal(block.state, "idle");
+});
+
+test("crusher drops on a player standing underneath", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "crusher", x: 4, y: 0 }]);
+  const world = J.world.create(level);
+  const p = J.physics.createPlayerAtTile(4, 4);
+  const results = runGame(p, level, world, IDLE, 120);
+  assert.ok(results.includes("die"));
+});
+
+test("crusher stays put if you are not under it", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "crusher", x: 4, y: 0 }]);
+  const world = J.world.create(level);
+  const p = J.physics.createPlayerAtTile(1, 4);
+  runGame(p, level, world, IDLE, 120);
+  assert.equal(world.entities[0].state, "idle");
+});
+
+test("crusher slams down, waits, then rises back home", () => {
+  const level = makeLevelWith([wide(10), wide(10), wide(10), wide(10), wide(10), wide(10, "#")], [{ type: "crusher", x: 4, y: 0 }]);
+  const world = J.world.create(level);
+  const crusher = world.entities[0];
+  const bait = { x: 4 * T + 4, y: 4 * T, w: 24, h: 30, dead: false };
+  world.update(DT, bait);
+  for (let i = 0; i < 60; i++) world.update(DT, null);
+  assert.equal(crusher.y + crusher.h, 5 * T, "should rest on the floor");
+  for (let i = 0; i < 60 * 6; i++) world.update(DT, null);
+  assert.equal(crusher.y, 0, "should be back home");
+});
+
+test("enemy walks and turns around at a ledge", () => {
+  const level = makeLevelWith([wide(12), wide(12), "..######...."], [{ type: "enemy", x: 4, y: 1 }]);
+  const world = J.world.create(level);
+  const enemy = world.entities[0];
+  let turned = false;
+  for (let i = 0; i < 60 * 6; i++) {
+    const before = enemy.vx;
+    world.update(DT, null);
+    if (Math.sign(before) !== Math.sign(enemy.vx)) turned = true;
+  }
+  assert.ok(turned);
+  assert.equal(enemy.state, "alive", "should not have walked off the ledge");
+  assert.ok(enemy.x >= 2 * T - 1 && enemy.x + enemy.w <= 8 * T + 1);
+});
+
+test("jumping on an enemy defeats it; walking into it kills you", () => {
+  const rows = [wide(12), wide(12), wide(12), wide(12), wide(12, "#")];
+  // Stomp: drop onto it from above.
+  let level = makeLevelWith(rows, [{ type: "enemy", x: 5, y: 3 }]);
+  let world = J.world.create(level);
+  world.entities[0].vx = 0;
+  world.entities[0].update = function () {}; // hold still for the test
+  let p = J.physics.createPlayerAtTile(5, 0);
+  let results = runGame(p, level, world, IDLE, 60);
+  assert.ok(results.includes("stomp"), "should stomp: " + results);
+  assert.equal(world.entities[0].state, "squashed");
+
+  // Walk into it from the side.
+  level = makeLevelWith(rows, [{ type: "enemy", x: 8, y: 3 }]);
+  world = J.world.create(level);
+  world.entities[0].update = function () {};
+  p = J.physics.createPlayerAtTile(2, 3);
+  results = runGame(p, level, world, { ...IDLE, right: true }, 120);
+  assert.ok(results.includes("die"));
+});
+
+test("obstacle settings (direction, path) survive save and load", () => {
+  const level = J.level.createEmpty(20, 10, "Obstacles", true);
+  level.objects.push({ type: "flamejet", x: 3, y: 7, dir: "left" });
+  level.objects.push({ type: "platform", x: 5, y: 4, toX: 12, toY: 2 });
+  const loaded = J.level.fromJSON(JSON.parse(J.level.toText(level)));
+  assert.deepEqual(loaded.objects[1], { type: "flamejet", x: 3, y: 7, dir: "left" });
+  assert.deepEqual(loaded.objects[2], { type: "platform", x: 5, y: 4, toX: 12, toY: 2 });
 });

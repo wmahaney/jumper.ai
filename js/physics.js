@@ -10,7 +10,11 @@
 //      Being pushed UP out of a block means we landed, so we are "on the ground".
 // Doing sideways and up/down separately keeps the player from snagging on corners.
 //
-// Nothing in this file draws anything, so it also runs in the automated tests (tests/physics.test.js).
+// Besides the grid of blocks, there can be "moving solids": boxes such as moving platforms,
+// crushers and crumbling blocks (see world.js). They are passed in as a list and are
+// treated just like blocks, except they can be anywhere, not just on the grid.
+//
+// Nothing in this file draws anything, so it also runs in the automated tests (tests/).
 
 var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
@@ -42,6 +46,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       facing: 1, // 1 = right, -1 = left
       onGround: false,
       groundTile: null, // the block character we are standing on, e.g. "#" or "I"
+      groundSolid: null, // the moving solid we are standing on, if any (see world.js)
       coyoteTimer: 0,
       jumpBufferTimer: 0,
       jumpHeld: false,
@@ -63,36 +68,50 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return { first: Math.floor(a / T), last: Math.floor((b - EPS) / T) };
   }
 
-  // Step 3: move sideways and push out of solid blocks.
-  function moveX(p, level, dt) {
-    var T = Jumper.config.TILE_SIZE;
-    p.x += p.vx * dt;
-    var cols = tileSpan(p.x, p.x + p.w);
-    var rows = tileSpan(p.y, p.y + p.h);
-    for (var ty = rows.first; ty <= rows.last; ty++) {
-      for (var tx = cols.first; tx <= cols.last; tx++) {
-        if (!Jumper.tiles.get(Jumper.level.getTile(level, tx, ty)).solid) continue;
-        if (p.vx > 0) {
-          p.x = tx * T - p.w; // hit a wall on the right
-          p.vx = 0;
-        } else if (p.vx < 0) {
-          p.x = (tx + 1) * T; // hit a wall on the left
-          p.vx = 0;
-        }
-      }
-    }
+  function isSolidTile(level, tx, ty) {
+    return !!Jumper.tiles.get(Jumper.level.getTile(level, tx, ty)).solid;
   }
 
-  // Step 4: move up/down and push out of blocks. Returns what we landed on (or null).
-  function moveY(p, level, dt, dropThrough) {
+  // Step 3: move a body sideways and push it out of solid blocks and moving solids.
+  // Works for anything with { x, y, w, h, vx } (the player, enemies...).
+  // Returns true if it hit a wall.
+  function moveX(body, level, dt, solids) {
     var T = Jumper.config.TILE_SIZE;
-    var prevBottom = p.y + p.h;
-    p.y += p.vy * dt;
+    var hit = false;
+    body.x += body.vx * dt;
+    var cols = tileSpan(body.x, body.x + body.w);
+    var rows = tileSpan(body.y, body.y + body.h);
+    for (var ty = rows.first; ty <= rows.last; ty++) {
+      for (var tx = cols.first; tx <= cols.last; tx++) {
+        if (!isSolidTile(level, tx, ty)) continue;
+        if (body.vx > 0) body.x = tx * T - body.w; // hit a wall on the right
+        else if (body.vx < 0) body.x = (tx + 1) * T; // hit a wall on the left
+        hit = true;
+      }
+    }
+    (solids || []).forEach(function (s) {
+      if (s.oneWay || !overlaps(body, s)) return;
+      if (body.vx > 0) body.x = s.x - body.w;
+      else if (body.vx < 0) body.x = s.x + s.w;
+      hit = true;
+    });
+    if (hit) body.vx = 0;
+    return hit;
+  }
 
-    var cols = tileSpan(p.x, p.x + p.w);
-    var rows = tileSpan(p.y, p.y + p.h);
+  // Step 4: move a body up/down and push it out of blocks.
+  // Returns what it landed on: { tile, solid, bouncy } (tile and solid are null if nothing).
+  function moveY(body, level, dt, dropThrough, solids) {
+    var T = Jumper.config.TILE_SIZE;
+    var prevBottom = body.y + body.h;
+    body.y += body.vy * dt;
+
+    var cols = tileSpan(body.x, body.x + body.w);
+    var rows = tileSpan(body.y, body.y + body.h);
     var landedOn = null;
+    var landedSolid = null;
     var bouncy = false;
+    var falling = body.vy >= 0;
 
     for (var ty = rows.first; ty <= rows.last; ty++) {
       for (var tx = cols.first; tx <= cols.last; tx++) {
@@ -101,52 +120,105 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         var top = ty * T;
 
         if (tile.solid) {
-          if (p.vy > 0) {
-            p.y = top - p.h; // landed on top of the block
-            p.vy = 0;
+          if (body.vy > 0) {
+            body.y = top - body.h; // landed on top of the block
+            body.vy = 0;
             landedOn = landedOn || ch;
             if (tile.bouncy) bouncy = true;
-          } else if (p.vy < 0) {
-            p.y = top + T; // bumped head on the block's underside
-            p.vy = 0;
+          } else if (body.vy < 0) {
+            body.y = top + T; // bumped head on the block's underside
+            body.vy = 0;
           }
-        } else if (tile.oneWay && !dropThrough && p.vy >= 0 && prevBottom <= top + EPS) {
+        } else if (tile.oneWay && !dropThrough && falling && prevBottom <= top + EPS) {
           // One-way platforms only stop you when you come down onto them from above.
-          p.y = top - p.h;
-          p.vy = 0;
+          body.y = top - body.h;
+          body.vy = 0;
           landedOn = landedOn || ch;
         }
       }
     }
 
-    // For friction, prefer the block directly under the middle of the player.
+    (solids || []).forEach(function (s) {
+      if (!overlaps(body, s)) return;
+      if (s.oneWay) {
+        // Moving platforms: like one-way platforms. Allow a few pixels of slack because they move.
+        if (dropThrough || !falling || prevBottom > s.y + 6) return;
+        body.y = s.y - body.h;
+        body.vy = 0;
+        landedSolid = s;
+      } else if (body.vy >= 0 && prevBottom <= s.y + 6) {
+        body.y = s.y - body.h;
+        body.vy = 0;
+        landedSolid = s;
+      } else if (body.vy < 0) {
+        body.y = s.y + s.h;
+        body.vy = 0;
+      }
+    });
+
+    // For friction, prefer the block directly under the middle of the body.
     if (landedOn) {
-      var under = Jumper.level.getTile(level, Math.floor((p.x + p.w / 2) / T), Math.floor((p.y + p.h + 1) / T));
+      var under = Jumper.level.getTile(level, Math.floor((body.x + body.w / 2) / T), Math.floor((body.y + body.h + 1) / T));
       var underTile = Jumper.tiles.get(under);
       if (underTile.solid || underTile.oneWay) landedOn = under;
     }
-    return { tile: landedOn, bouncy: bouncy };
+    return { tile: landedOn, solid: landedSolid, bouncy: bouncy };
   }
 
-  // Are we touching spikes? Spikes only hurt in the bottom half of their tile, a little inset.
-  function touchingHazard(p, level) {
+  // The part of a hazard tile that hurts, as a box. Spikes only hurt near their points.
+  function hazardBox(kind, tx, ty) {
     var T = Jumper.config.TILE_SIZE;
-    var cols = tileSpan(p.x, p.x + p.w);
-    var rows = tileSpan(p.y, p.y + p.h);
+    var x = tx * T,
+      y = ty * T;
+    switch (kind) {
+      case "spikeUp":
+        return { x: x + 4, y: y + T / 2, w: T - 8, h: T / 2 };
+      case "spikeDown":
+        return { x: x + 4, y: y, w: T - 8, h: T / 2 };
+      case "spikeLeft":
+        return { x: x + T / 2, y: y + 4, w: T / 2, h: T - 8 };
+      case "spikeRight":
+        return { x: x, y: y + 4, w: T / 2, h: T - 8 };
+      case "fire":
+        return { x: x + 3, y: y + 8, w: T - 6, h: T - 8 };
+    }
+    return null;
+  }
+
+  // Are we touching a hazard block (spikes, fire)?
+  function touchingHazard(p, level) {
+    var cols = tileSpan(p.x - 1, p.x + p.w + 1);
+    var rows = tileSpan(p.y - 1, p.y + p.h + 1);
     for (var ty = rows.first; ty <= rows.last; ty++) {
       for (var tx = cols.first; tx <= cols.last; tx++) {
-        if (!Jumper.tiles.get(Jumper.level.getTile(level, tx, ty)).hazard) continue;
-        var spikeBox = { x: tx * T + 4, y: ty * T + T / 2, w: T - 8, h: T / 2 };
-        if (overlaps(p, spikeBox)) return true;
+        var kind = Jumper.tiles.get(Jumper.level.getTile(level, tx, ty)).hazard;
+        if (!kind) continue;
+        if (overlaps(p, hazardBox(kind, tx, ty))) return true;
       }
     }
     return false;
   }
 
+  // Is the body stuck inside something solid? (Happens when a crusher or wall squeezes you.)
+  function isSquashed(p, level, solids) {
+    var inset = { x: p.x + 4, y: p.y + 4, w: p.w - 8, h: p.h - 8 };
+    var cols = tileSpan(inset.x, inset.x + inset.w);
+    var rows = tileSpan(inset.y, inset.y + inset.h);
+    for (var ty = rows.first; ty <= rows.last; ty++) {
+      for (var tx = cols.first; tx <= cols.last; tx++) {
+        if (ty >= 0 && isSolidTile(level, tx, ty)) return true;
+      }
+    }
+    return (solids || []).some(function (s) {
+      return !s.oneWay && overlaps(inset, s);
+    });
+  }
+
   // Advance the player by dt seconds.
-  //   input = { left, right, jump, down }  (true while the key is held)
+  //   input  = { left, right, jump, down }  (true while the key is held)
+  //   solids = optional list of moving solids { x, y, w, h, oneWay } from world.js
   // Returns a list of event names that happened this step: "jump", "land", "bounce", "die".
-  function step(p, level, input, dt) {
+  function step(p, level, input, dt, solids) {
     var P = Jumper.config.physics;
     var events = [];
     if (p.dead) return events;
@@ -199,11 +271,12 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
     // --- Steps 3 and 4: move and collide ------------------------------------
     var wasOnGround = p.onGround;
-    moveX(p, level, dt);
-    var landing = moveY(p, level, dt, !!input.down);
+    moveX(p, level, dt, solids);
+    var landing = moveY(p, level, dt, !!input.down, solids);
 
-    p.onGround = landing.tile !== null;
+    p.onGround = landing.tile !== null || landing.solid !== null;
     p.groundTile = landing.tile;
+    p.groundSolid = landing.solid;
     if (p.onGround && !wasOnGround) events.push("land");
 
     if (landing.bouncy) {
@@ -216,7 +289,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
     // --- Dangers ------------------------------------------------------------
     var fellOut = p.y > level.height * Jumper.config.TILE_SIZE + 64;
-    if (fellOut || touchingHazard(p, level)) {
+    if (fellOut || touchingHazard(p, level) || isSquashed(p, level, solids)) {
       p.dead = true;
       events.push("die");
     }
@@ -227,7 +300,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     createPlayer: createPlayer,
     createPlayerAtTile: createPlayerAtTile,
     step: step,
+    moveX: moveX,
+    moveY: moveY,
     overlaps: overlaps,
     approach: approach,
+    hazardBox: hazardBox,
+    isSolidTile: isSolidTile,
   };
 })();

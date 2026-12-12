@@ -23,6 +23,11 @@
       <h3>Objects</h3>
       <div class="palette" id="palette-objects"></div>
 
+      <h3>Obstacles</h3>
+      <div class="palette" id="palette-obstacles"></div>
+      <p class="small">Flame jet: press <b>R</b> to turn it before placing, or click a placed one to turn it.
+        Moving platform: click where it starts and drag to where it should travel to.</p>
+
       <h3>Tools</h3>
       <div class="palette" id="palette-tools"></div>
       <p class="small">Left-click or drag to place. Right-click or drag to erase.
@@ -73,10 +78,13 @@
   <script src="js/config.js"></script>
   <script src="js/tiles.js"></script>
   <script src="js/level.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/world.js"></script>
   <script src="js/render.js"></script>
   <!-- Built-in levels (same list as in index.html). -->
   <script src="levels/test-level.js"></script>
   <script src="levels/block-sampler.js"></script>
+  <script src="levels/hazard-course.js"></script>
   <script src="js/editor.js"></script>
 </body>
 </html>

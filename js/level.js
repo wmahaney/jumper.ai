@@ -90,7 +90,7 @@ Jumper.level = {
         if (hasSpawn) return; // only the first player start counts
         hasSpawn = true;
       }
-      objects.push({ type: o.type, x: ox, y: oy });
+      objects.push(Jumper.level.cleanObject(o, ox, oy, width, height));
     });
 
     return { name: String(data.name || "Untitled level"), width: width, height: height, grid: grid, objects: objects };
@@ -108,7 +108,7 @@ Jumper.level = {
         return row.join("");
       }),
       objects: level.objects.map(function (o) {
-        return { type: o.type, x: o.x, y: o.y };
+        return Jumper.level.cleanObject(o, o.x, o.y, level.width, level.height);
       }),
     };
   },
@@ -135,6 +135,22 @@ Jumper.level = {
     lines.push("  ]");
     lines.push("}");
     return lines.join("\n");
+  },
+
+  // Keep only the settings an object type uses, with sensible defaults.
+  //   dir:      direction for objects that point somewhere (flame jet)
+  //   toX, toY: end tile of the path for objects that move (moving platform)
+  cleanObject: function (o, x, y, width, height) {
+    var type = Jumper.objectTypes[o.type];
+    var out = { type: o.type, x: x, y: y };
+    if (type.hasDir) out.dir = Jumper.DIRECTIONS.indexOf(o.dir) >= 0 ? o.dir : "up";
+    if (type.hasPath) {
+      var tx = Math.floor(Number(o.toX)),
+        ty = Math.floor(Number(o.toY));
+      out.toX = tx >= 0 && tx < width ? tx : x;
+      out.toY = ty >= 0 && ty < height ? ty : y;
+    }
+    return out;
   },
 
   // Which block is at tile (tx, ty)?

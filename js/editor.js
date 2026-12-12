@@ -37,11 +37,18 @@
     tools.push({ kind: "tile", id: ch, name: J.tiles.types[ch].name, group: "palette-tiles" });
   });
   Object.keys(J.objectTypes).forEach(function (type) {
-    tools.push({ kind: "object", id: type, name: J.objectTypes[type].name, group: "palette-objects" });
+    var group = J.objectTypes[type].obstacle ? "palette-obstacles" : "palette-objects";
+    tools.push({ kind: "object", id: type, name: J.objectTypes[type].name, group: group });
   });
   tools.push({ kind: "erase", id: "erase", name: "Eraser", group: "palette-tools" });
 
   var currentTool = tools[0];
+  var currentDir = "up"; // direction for new flame jets (R turns it)
+  var dragObject = null; // the moving platform whose path is being dragged out
+
+  function nextDir(d) {
+    return J.DIRECTIONS[(J.DIRECTIONS.indexOf(d) + 1) % J.DIRECTIONS.length];
+  }
 
   function buildPalette() {
     tools.forEach(function (tool, i) {
@@ -64,9 +71,9 @@
     selectTool(currentTool);
   }
 
-  function drawToolIcon(c, tool, s) {
+  function drawToolIcon(c, tool, s, preview) {
     if (tool.kind === "tile") J.render.drawTile(c, tool.id, 0, 0, s);
-    else if (tool.kind === "object") J.render.drawObject(c, tool.id, 0, 0, s, 0);
+    else if (tool.kind === "object") J.render.drawObject(c, preview || tool.id, 0, 0, s, 0);
     else {
       c.strokeStyle = "#e53935";
       c.lineWidth = 3;
@@ -84,15 +91,19 @@
     tools.forEach(function (t) {
       t.button.classList.toggle("selected", t === tool);
     });
-    setStatus("Selected: " + tool.name);
+    var extra = tool.kind === "object" && J.objectTypes[tool.id].hasDir ? " — facing " + currentDir + " (press R to turn)" : "";
+    setStatus("Selected: " + tool.name + extra);
     draw();
   }
 
   // ---------- Changing the level ----------
 
+  // Which object covers tile (x, y)? Big objects (crusher, platform) cover more than one tile.
   function objectIndexAt(x, y) {
-    for (var i = 0; i < level.objects.length; i++) {
-      if (level.objects[i].x === x && level.objects[i].y === y) return i;
+    for (var i = level.objects.length - 1; i >= 0; i--) {
+      var o = level.objects[i];
+      var t = J.objectTypes[o.type];
+      if (x >= o.x && x < o.x + (t.w || 1) && y >= o.y && y < o.y + (t.h || 1)) return i;
     }
     return -1;
   }
@@ -107,7 +118,15 @@
       return J.level.setTile(level, x, y, tool.id);
     }
     if (tool.kind === "object") {
-      if (idx >= 0 && level.objects[idx].type === tool.id) return false;
+      var type = J.objectTypes[tool.id];
+      if (idx >= 0 && level.objects[idx].type === tool.id) {
+        // Clicking a placed flame jet again turns it.
+        if (type.hasDir && mode === "click") {
+          level.objects[idx].dir = nextDir(level.objects[idx].dir);
+          return true;
+        }
+        return false;
+      }
       if (idx >= 0) level.objects.splice(idx, 1); // one object per tile
       if (J.objectTypes[tool.id].unique) {
         // Only one player start: placing a new one moves it.
@@ -115,7 +134,13 @@
           return o.type !== tool.id;
         });
       }
-      level.objects.push({ type: tool.id, x: x, y: y });
+      var obj = { type: tool.id, x: x, y: y };
+      if (type.hasDir) obj.dir = currentDir;
+      if (type.hasPath) {
+        obj.toX = Math.min(level.width - 1, x + 4); // default path: 4 tiles to the right
+        obj.toY = y;
+      }
+      level.objects.push(obj);
       return true;
     }
     // Eraser: remove the object here if there is one, otherwise the block.
@@ -196,14 +221,27 @@
     strokeStart = snapshot();
     var t = tileFromEvent(e);
     lastPaint = t;
-    if (applyAt(t.x, t.y, painting)) changed();
+    if (applyAt(t.x, t.y, painting === "place" ? "click" : painting)) changed();
+    // Moving platform: keep dragging to set where it travels to.
+    if (painting === "place" && currentTool.kind === "object" && J.objectTypes[currentTool.id].hasPath) {
+      dragObject = level.objects[objectIndexAt(t.x, t.y)] || null;
+      if (dragObject && dragObject.type !== currentTool.id) dragObject = null;
+    }
   });
 
   window.addEventListener("mousemove", function (e) {
     var t = tileFromEvent(e);
     var inside = t.x >= 0 && t.y >= 0 && t.x < level.width && t.y < level.height && e.target === canvas;
     var newHover = inside ? t : null;
-    if (painting && lastPaint && (t.x !== lastPaint.x || t.y !== lastPaint.y)) {
+    if (painting && dragObject) {
+      var ex = Math.max(0, Math.min(level.width - 1, t.x));
+      var ey = Math.max(0, Math.min(level.height - 1, t.y));
+      if (dragObject.toX !== ex || dragObject.toY !== ey) {
+        dragObject.toX = ex;
+        dragObject.toY = ey;
+        changed();
+      }
+    } else if (painting && lastPaint && (t.x !== lastPaint.x || t.y !== lastPaint.y)) {
       if (paintLine(lastPaint, t, painting)) changed();
       lastPaint = t;
     }
@@ -219,6 +257,7 @@
     painting = null;
     strokeStart = null;
     lastPaint = null;
+    dragObject = null;
   });
 
   canvas.addEventListener("contextmenu", function (e) {
@@ -244,6 +283,9 @@
       if (tool) selectTool(tool);
     } else if (!mod && (e.key === "e" || e.key === "E")) {
       selectTool(tools[tools.length - 1]);
+    } else if (!mod && (e.key === "r" || e.key === "R")) {
+      currentDir = nextDir(currentDir);
+      selectTool(currentTool); // refreshes the status text and preview
     }
   });
 
@@ -260,7 +302,23 @@
     J.render.drawLevel(ctx, level, view, zoom, { grid: showGrid });
     var s = T * zoom;
     level.objects.forEach(function (o) {
-      J.render.drawObject(ctx, o.type, o.x * s, o.y * s, s, 0);
+      // Moving platforms: show the path and a faint copy where it ends up.
+      if (J.objectTypes[o.type].hasPath && (o.toX !== o.x || o.toY !== o.y)) {
+        var w = (J.objectTypes[o.type].w || 1) * s;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(o.x * s + w / 2, o.y * s + s * 0.2);
+        ctx.lineTo(o.toX * s + w / 2, o.toY * s + s * 0.2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.4;
+        J.render.drawObject(ctx, { type: o.type, x: o.toX, y: o.toY }, o.toX * s, o.toY * s, s, 0);
+        ctx.restore();
+      }
+      J.render.drawObject(ctx, o, o.x * s, o.y * s, s, 0);
     });
 
     // Preview of what a click would do, under the mouse.
@@ -271,7 +329,10 @@
         ctx.save();
         ctx.globalAlpha = 0.5;
         ctx.translate(hx, hy);
-        drawToolIcon(ctx, currentTool, s);
+        var preview = currentTool.kind === "object" && J.objectTypes[currentTool.id].obstacle
+          ? { type: currentTool.id, x: hover.x, y: hover.y, dir: currentDir }
+          : null;
+        drawToolIcon(ctx, currentTool, s, preview);
         ctx.restore();
       }
       ctx.strokeStyle = currentTool.kind === "erase" ? "#ff1744" : "#ffffff";

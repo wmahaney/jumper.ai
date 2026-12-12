@@ -20,26 +20,31 @@
   function startLevel(level) {
     state = {
       level: level,
-      coins: level.objects.filter(function (o) {
-        return o.type === "coin";
-      }),
       collected: {}, // which coins we picked up (by index)
-      totalCoins: 0,
+      totalCoins: level.objects.filter(function (o) {
+        return o.type === "coin";
+      }).length,
       respawn: J.level.findSpawn(level),
       activeCheckpoint: null,
       deaths: 0,
+      deathFlash: 0, // makes the death counter flash after a death
+      dying: 0, // seconds left of the death effect (player hidden, then respawn)
+      spawnPop: 0, // seconds left of the "appear" effect after respawning
+      particles: [],
       time: 0,
       complete: false,
       camera: { x: 0, y: 0 },
     };
-    state.totalCoins = state.coins.length;
     spawnPlayer();
     snapCamera();
     document.title = "Jumper - " + level.name;
   }
 
+  // Put the player at the start (or last checkpoint) and reset all obstacles and enemies.
   function spawnPlayer() {
     state.player = J.physics.createPlayerAtTile(state.respawn.x, state.respawn.y);
+    state.world = J.world.create(state.level);
+    state.spawnPop = 0.25;
   }
 
   function showMessage(text) {
@@ -47,22 +52,75 @@
     messageTimer = 4;
   }
 
+  // ---------- Death and respawn ----------
+  // When you die: the player bursts into pieces, the death count goes up,
+  // and after a short pause you reappear at the last checkpoint. There are no lives.
+
+  var DEATH_PAUSE = 0.8; // seconds before you reappear
+
+  function die() {
+    var p = state.player;
+    p.dead = true;
+    state.deaths++;
+    state.deathFlash = 1;
+    state.dying = DEATH_PAUSE;
+    state.world.shake = 0.2;
+    for (var i = 0; i < 16; i++) {
+      var a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+      var speed = 150 + Math.random() * 200;
+      state.particles.push({
+        x: p.x + p.w / 2,
+        y: p.y + p.h / 2,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 200,
+        life: DEATH_PAUSE,
+        size: 4 + Math.random() * 4,
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    state.particles = state.particles.filter(function (q) {
+      q.vy += 1200 * dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.life -= dt;
+      return q.life > 0;
+    });
+  }
+
   // ---------- Each physics step ----------
 
   function update(dt) {
     if (!state) return;
-    var p = state.player;
     var input = J.input.read();
-
     if (state.complete) input = { left: false, right: false, jump: false, down: false };
     else state.time += dt;
+    if (state.deathFlash > 0) state.deathFlash = Math.max(0, state.deathFlash - dt);
+    if (state.spawnPop > 0) state.spawnPop = Math.max(0, state.spawnPop - dt);
+    updateParticles(dt);
 
-    var events = J.physics.step(p, state.level, input, dt);
-    if (events.indexOf("die") >= 0) {
-      state.deaths++;
-      spawnPlayer();
+    if (state.dying > 0) {
+      state.world.update(dt, null); // obstacles keep moving during the death pause
+      state.dying -= dt;
+      if (state.dying <= 0) spawnPlayer();
       return;
     }
+
+    var p = state.player;
+    var world = state.world;
+
+    // 1. Move obstacles (and carry the player if standing on a moving one).
+    world.update(dt, p);
+    if (world.interact(p, p.y + p.h) === "die") return die();
+
+    // 2. Move the player, colliding with blocks and with solid obstacles.
+    var prevBottom = p.y + p.h;
+    var events = J.physics.step(p, state.level, input, dt, world.solids());
+    if (events.indexOf("die") >= 0) return die();
+
+    // 3. Touching obstacles and enemies after moving.
+    if (world.interact(p, prevBottom) === "die") return die();
     touchObjects(p);
   }
 
@@ -121,44 +179,73 @@
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       return;
     }
-    var cam = { x: Math.round(state.camera.x), y: Math.round(state.camera.y), w: VIEW_W, h: VIEW_H };
-    J.render.drawLevel(ctx, state.level, cam, 1, { grid: debug });
+    var shake = state.world.shake > 0 ? 4 : 0;
+    var cam = {
+      x: Math.round(state.camera.x + (Math.random() - 0.5) * shake),
+      y: Math.round(state.camera.y + (Math.random() - 0.5) * shake),
+      w: VIEW_W,
+      h: VIEW_H,
+    };
+    J.render.drawLevel(ctx, state.level, cam, 1, { grid: debug, time: state.time });
 
     state.level.objects.forEach(function (o, i) {
-      if (o.type === "spawn") return; // the start marker is only shown in the editor
+      if (o.type === "spawn" || !J.objectTypes[o.type] || J.objectTypes[o.type].obstacle) return;
       if (o.type === "coin" && state.collected[i]) return;
       var st = i === state.activeCheckpoint ? "active" : null;
-      J.render.drawObject(ctx, o.type, o.x * T - cam.x, o.y * T - cam.y, T, state.time, st);
+      J.render.drawObject(ctx, o, o.x * T - cam.x, o.y * T - cam.y, T, state.time, st);
+    });
+    state.world.entities.forEach(function (e) {
+      J.render.drawEntity(ctx, e, cam, state.world);
     });
 
-    J.render.drawPlayer(ctx, state.player, cam);
+    if (!state.player.dead) J.render.drawPlayer(ctx, state.player, cam, state.spawnPop / 0.25);
+    J.render.drawParticles(ctx, state.particles, cam);
+    if (state.dying > 0) {
+      ctx.fillStyle = "rgba(255, 0, 0, " + (0.25 * state.dying) / DEATH_PAUSE + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     drawHud();
     if (debug) drawDebug(cam);
   }
 
   function drawHud() {
+    var coins = Object.keys(state.collected).length;
     ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(8, 8, 300, 28);
-    ctx.fillStyle = "#fff";
+    ctx.fillRect(8, 8, 330, 28);
     ctx.font = "16px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    var coins = Object.keys(state.collected).length;
-    ctx.fillText(
-      "Coins " + coins + "/" + state.totalCoins + "   Deaths " + state.deaths + "   Time " + state.time.toFixed(1) + "s",
-      16,
-      22
-    );
+    ctx.fillStyle = "#fff";
+    var left = "Coins " + coins + "/" + state.totalCoins + "   ";
+    ctx.fillText(left, 16, 22);
+    var dx = 16 + ctx.measureText(left).width;
+    // The death count flashes red and grows for a moment each time you die.
+    var deathText = "Deaths " + state.deaths;
+    if (state.deathFlash > 0) {
+      ctx.fillStyle = "#ff5252";
+      ctx.font = "bold " + Math.round(16 + 6 * state.deathFlash) + "px sans-serif";
+    }
+    ctx.fillText(deathText, dx, 22);
+    dx += ctx.measureText(deathText).width;
+    ctx.fillStyle = "#fff";
+    ctx.font = "16px sans-serif";
+    ctx.fillText("   Time " + state.time.toFixed(1) + "s", dx, 22);
 
     if (state.complete) {
       ctx.fillStyle = "rgba(0,0,0,0.55)";
-      ctx.fillRect(0, VIEW_H / 2 - 50, VIEW_W, 100);
+      ctx.fillRect(0, VIEW_H / 2 - 70, VIEW_W, 140);
       ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
       ctx.font = "bold 36px sans-serif";
-      ctx.fillText("Level complete!", VIEW_W / 2, VIEW_H / 2 - 12);
-      ctx.font = "18px sans-serif";
-      ctx.fillText("Press R to play again", VIEW_W / 2, VIEW_H / 2 + 26);
+      ctx.fillText("Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
+      ctx.font = "20px sans-serif";
+      ctx.fillText(
+        "Deaths " + state.deaths + "   ·   Coins " + coins + "/" + state.totalCoins + "   ·   Time " + state.time.toFixed(1) + "s",
+        VIEW_W / 2,
+        VIEW_H / 2 + 10
+      );
+      ctx.font = "16px sans-serif";
+      ctx.fillText("Press R to play again", VIEW_W / 2, VIEW_H / 2 + 42);
     }
 
     if (messageTimer > 0) {
@@ -183,7 +270,8 @@
       "position  x " + p.x.toFixed(1) + "  y " + p.y.toFixed(1),
       "tile      " + Math.floor((p.x + p.w / 2) / T) + ", " + Math.floor((p.y + p.h - 1) / T),
       "speed     vx " + p.vx.toFixed(0) + "  vy " + p.vy.toFixed(0),
-      "on ground " + p.onGround + (p.groundTile ? "  (" + J.tiles.get(p.groundTile).name + ")" : ""),
+      "on ground " + p.onGround + (p.groundTile ? "  (" + J.tiles.get(p.groundTile).name + ")" : "") +
+        (p.groundSolid ? "  (" + J.objectTypes[p.groundSolid.entity.type].name + ")" : ""),
       "coyote    " + p.coyoteTimer.toFixed(2) + "  buffer " + p.jumpBufferTimer.toFixed(2),
       "fps       " + fps.toFixed(0),
     ];
