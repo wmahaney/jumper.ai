@@ -395,7 +395,13 @@
 
   function choose(item) {
     if (item.action === "play") {
-      // "Play" starts the Hazard course (or the first level if it's missing).
+      // A new game starts with the story.
+      menu.screen = "story";
+      menu.index = 0;
+      menu.storyStart = menuTime;
+      menu.storySkipped = false;
+    } else if (item.action === "begin") {
+      // After the story: start the Hazard course (or the first level if it's missing).
       var idx = J.builtInLevels.findIndex(function (l) {
         return l.name === "Hazard course";
       });
@@ -421,6 +427,13 @@
 
   function menuKey(e) {
     var items = J.title.itemsFor(menu);
+    // On the story screen, the first press shows the whole text at once.
+    var pressed = e.code === "Enter" || e.code === "Space" || e.code === "KeyZ";
+    if (menu.screen === "story" && pressed && !J.title.storyDone(menu, menuTime)) {
+      menu.storySkipped = true;
+      e.preventDefault();
+      return;
+    }
     if (e.code === "ArrowDown" || e.code === "KeyS") menu.index = (menu.index + 1) % items.length;
     else if (e.code === "ArrowUp" || e.code === "KeyW") menu.index = (menu.index - 1 + items.length) % items.length;
     else if (e.code === "Enter" || e.code === "Space" || e.code === "KeyZ") choose(items[menu.index]);
@@ -450,7 +463,8 @@
   canvas.addEventListener("click", function (e) {
     if (!menu.open) return;
     var i = menuHit(e);
-    if (i >= 0) choose(J.title.itemsFor(menu)[i]);
+    if (menu.screen === "story" && !J.title.storyDone(menu, menuTime)) menu.storySkipped = true;
+    else if (i >= 0) choose(J.title.itemsFor(menu)[i]);
     canvas.style.cursor = "default";
   });
 

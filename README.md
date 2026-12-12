@@ -13,7 +13,7 @@ The graphics are simple placeholder shapes for now; they are all drawn in one fi
    (Or, if you use git: `git clone https://github.com/wmahaney/jumper.ai.git`.)
 2. Unzip it.
 3. Double-click **`index.html`**. It opens in your web browser on the title menu.
-   Choose **Play** to start, **Choose level** to pick a level, **Level editor** to make levels,
+   Choose **Play** to start a new game (it opens with the story; press Enter to skip ahead), **Choose level** to pick a level, **Level editor** to make levels,
    or **How to play** for the controls. Press **Esc** during a level to come back to the menu.
 
 That's it. There is nothing to install and no build step. Any modern browser works
