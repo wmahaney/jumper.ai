@@ -27,7 +27,14 @@ That's it. There is nothing to install and no build step. Any modern browser wor
 Use the **Level** menu at the top to switch between levels:
 
 - **Flat test level**: an empty, flat floor for trying out the physics.
-- **Block sampler**: one of every block type and object.
+- **Block sampler**: one of every basic block type.
+- **Hazard course**: every hazard and obstacle in a row, with checkpoints along the way.
+
+### Dying
+
+There are no lives. When you die, you burst into pieces and reappear at the last checkpoint
+you touched (or the start). The **Deaths** counter at the top counts every death, and your
+total is shown when you finish the level. Obstacles and enemies reset each time you reappear.
 
 ## How to make a level
 
@@ -54,7 +61,8 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Ice | Solid and slippery: you speed up slowly and slide when you let go |
 | Bounce pad | Solid. Land on it to be launched high into the air |
 | One-way platform | Jump up through it from below, land on top, hold ↓ to drop down |
-| Spikes | Touch them and you go back to the start (or the last checkpoint) |
+| Spikes (up, down, left, right) | Deadly on their pointy side. Up spikes sit on floors, down spikes hang from ceilings, left/right spikes stick out of walls |
+| Fire | A pool of fire. Fall in and you die |
 
 | Object | What it does |
 | --- | --- |
@@ -63,6 +71,16 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Checkpoint | Touch it and you respawn here instead of at the start |
 | Goal flag | Touch it to finish the level |
 
+| Obstacle | What it does |
+| --- | --- |
+| Flame jet | A metal nozzle (you can stand on it) that shoots fire 3 blocks in one direction: a short warning puff, then a big flame, then off. Press **R** in the editor to turn it before placing, or click a placed one to turn it |
+| Fire bar | A block with a line of fireballs spinning around it |
+| Moving platform | 3 blocks wide. Rides back and forth between two points and carries you along. In the editor, click where it starts and drag to where it should go (a dotted line shows the path) |
+| Crumbling block | Solid until you stand on it. It shakes, falls away, and comes back a few seconds later |
+| Crusher | A heavy 2x2 block. When you walk underneath, it shakes, slams down, waits, and slowly rises |
+| Walker enemy | Walks back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
+
+Getting squashed between a crusher (or a moving block) and a wall also kills you.
 Falling off the bottom of the level also sends you back to the start or last checkpoint.
 The left and right edges of the level are invisible walls.
 
@@ -85,7 +103,8 @@ The left and right edges of the level are invisible walls.
 | `js/physics.js` | The physics engine: movement, gravity, jumping, and collision with blocks |
 | `js/render.js` | All drawing. Swap the placeholder shapes for real art here |
 | `js/input.js` | Keyboard controls |
-| `js/game.js` | The game loop, camera, coins, checkpoints and goal |
+| `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top |
+| `js/game.js` | The game loop, camera, coins, checkpoints, goal, and death and respawn |
 | `js/editor.js` | The level editor |
 | `levels/` | Built-in levels |
 | `tests/` | Automated checks for the physics engine |
@@ -103,10 +122,12 @@ and each character is one block:
 | `I` | Ice |
 | `J` | Bounce pad |
 | `-` | One-way platform |
-| `^` | Spikes |
+| `^` `v` `<` `>` | Spikes pointing up, down, left, right |
+| `F` | Fire |
 
 `objects` lists the objects with their tile position: `x` counts from the left, `y` counts
-from the top, and both start at 0. See [`levels/test-level.js`](levels/test-level.js) for an example.
+from the top, and both start at 0. A flame jet also has `"dir"` (`"up"`, `"down"`, `"left"`
+or `"right"`), and a moving platform has `"toX"` and `"toY"`, the tile it travels to. See [`levels/test-level.js`](levels/test-level.js) for an example.
 
 ### Running the automated tests (optional)
 
@@ -116,4 +137,4 @@ This needs [Node.js](https://nodejs.org) (version 22 or newer). In a terminal, i
 npm test
 ```
 
-You should see `# pass 17` and `# fail 0` at the end.
+You should see `# pass 32` and `# fail 0` at the end.
