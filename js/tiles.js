@@ -47,7 +47,7 @@ Jumper.objectTypes = {
   platform: { name: "Moving platform", obstacle: true, hasPath: true, w: 3 }, // rides back and forth
   crumble: { name: "Crumbling block", obstacle: true }, // falls away soon after you step on it
   crusher: { name: "Crusher", obstacle: true, w: 2, h: 2 }, // drops when you walk underneath
-  enemy: { name: "Walker enemy", obstacle: true }, // walks back and forth; jump on it to defeat it
+  enemy: { name: "AI robot", obstacle: true }, // rolls back and forth; jump on it to defeat it
 };
 
 Jumper.DIRECTIONS = ["up", "right", "down", "left"];

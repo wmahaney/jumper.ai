@@ -11,6 +11,8 @@
   var VIEW_H = canvas.height;
 
   var state = null; // everything about the level being played (set in startLevel)
+  var menu = { open: true, screen: "main", index: 0 }; // the title menu (see title.js)
+  var menuTime = 0;
   var debug = false;
   var message = ""; // a short note shown at the top (e.g. errors)
   var messageTimer = 0;
@@ -37,12 +39,13 @@
     };
     spawnPlayer();
     snapCamera();
-    document.title = "Jumper - " + level.name;
+    document.title = J.title.NAME + " - " + level.name;
   }
 
   // Put the player at the start (or last checkpoint) and reset all obstacles and enemies.
   function spawnPlayer() {
     state.player = J.physics.createPlayerAtTile(state.respawn.x, state.respawn.y);
+    state.player.jumpHeld = J.input.read().jump; // a jump key still held from the menu shouldn't jump
     state.world = J.world.create(state.level);
     state.spawnPop = 0.25;
   }
@@ -92,6 +95,10 @@
   // ---------- Each physics step ----------
 
   function update(dt) {
+    if (menu.open) {
+      menuTime += dt;
+      return;
+    }
     if (!state) return;
     var input = J.input.read();
     if (state.complete) input = { left: false, right: false, jump: false, down: false };
@@ -174,6 +181,10 @@
 
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (menu.open) {
+      J.title.draw(ctx, VIEW_W, VIEW_H, menu, menuTime);
+      return;
+    }
     if (!state) {
       ctx.fillStyle = "#222";
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -245,7 +256,7 @@
         VIEW_H / 2 + 10
       );
       ctx.font = "16px sans-serif";
-      ctx.fillText("Press R to play again", VIEW_W / 2, VIEW_H / 2 + 42);
+      ctx.fillText("Press R to play again  ·  Esc for the menu", VIEW_W / 2, VIEW_H / 2 + 42);
     }
 
     if (messageTimer > 0) {
@@ -305,7 +316,7 @@
       update(step);
       accumulator -= step;
     }
-    if (state) updateCamera(elapsed);
+    if (state && !menu.open) updateCamera(elapsed);
     if (messageTimer > 0) messageTimer -= elapsed;
     draw();
     requestAnimationFrame(frame);
@@ -336,6 +347,7 @@
   select.addEventListener("change", function () {
     if (select.value === "custom") return;
     loadFromData(J.builtInLevels[Number(select.value)]);
+    closeMenu();
     select.blur(); // give the keyboard back to the game
   });
 
@@ -347,6 +359,7 @@
       try {
         loadFromData(JSON.parse(reader.result));
         addCustomOption(file.name);
+        closeMenu();
       } catch (err) {
         showMessage("Could not read " + file.name + ": " + err.message);
       }
@@ -367,7 +380,86 @@
     select.value = "custom";
   }
 
+  // ---------- Title menu ----------
+
+  function openMenu(screen) {
+    menu.open = true;
+    menu.screen = screen || "main";
+    menu.index = 0;
+    document.title = J.title.NAME;
+  }
+
+  function closeMenu() {
+    menu.open = false;
+  }
+
+  function choose(item) {
+    if (item.action === "play") {
+      // "Play" starts the Hazard course (or the first level if it's missing).
+      var idx = J.builtInLevels.findIndex(function (l) {
+        return l.name === "Hazard course";
+      });
+      playBuiltIn(idx >= 0 ? idx : 0);
+    } else if (item.action === "level") {
+      playBuiltIn(item.index);
+    } else if (item.action === "levels" || item.action === "controls") {
+      menu.screen = item.action;
+      menu.index = 0;
+    } else if (item.action === "editor") {
+      window.location.href = "editor.html";
+    } else if (item.action === "back") {
+      menu.screen = "main";
+      menu.index = 0;
+    }
+  }
+
+  function playBuiltIn(i) {
+    select.value = String(i);
+    loadFromData(J.builtInLevels[i]);
+    closeMenu();
+  }
+
+  function menuKey(e) {
+    var items = J.title.itemsFor(menu);
+    if (e.code === "ArrowDown" || e.code === "KeyS") menu.index = (menu.index + 1) % items.length;
+    else if (e.code === "ArrowUp" || e.code === "KeyW") menu.index = (menu.index - 1 + items.length) % items.length;
+    else if (e.code === "Enter" || e.code === "Space" || e.code === "KeyZ") choose(items[menu.index]);
+    else if (e.code === "Escape" && menu.screen !== "main") choose({ action: "back" });
+    else return;
+    e.preventDefault();
+  }
+
+  // Mouse: hover highlights a menu button, click picks it.
+  function menuHit(e) {
+    var rect = canvas.getBoundingClientRect();
+    var mx = ((e.clientX - rect.left) / rect.width) * VIEW_W;
+    var my = ((e.clientY - rect.top) / rect.height) * VIEW_H;
+    var buttons = J.title.layout(menu, VIEW_W, VIEW_H);
+    for (var i = 0; i < buttons.length; i++) {
+      var b = buttons[i];
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return i;
+    }
+    return -1;
+  }
+  canvas.addEventListener("mousemove", function (e) {
+    if (!menu.open) return;
+    var i = menuHit(e);
+    if (i >= 0) menu.index = i;
+    canvas.style.cursor = i >= 0 ? "pointer" : "default";
+  });
+  canvas.addEventListener("click", function (e) {
+    if (!menu.open) return;
+    var i = menuHit(e);
+    if (i >= 0) choose(J.title.itemsFor(menu)[i]);
+    canvas.style.cursor = "default";
+  });
+
   window.addEventListener("keydown", function (e) {
+    if (menu.open) {
+      if (!e.repeat) menuKey(e);
+      return;
+    }
+    if (e.code === "Escape") return openMenu("main");
     if (e.code === "KeyR" && currentSource) loadFromData(currentSource); // restart
     if (e.code === "F3" || e.code === "Backquote") {
       debug = !debug;
@@ -384,12 +476,14 @@
       var data = JSON.parse(decodeURIComponent(hash.slice(6)));
       loadFromData(data);
       addCustomOption("Play test: " + (data.name || "level"));
+      closeMenu(); // play tests from the editor skip the title menu
     } catch (err) {
       showMessage("Could not read the level from the editor: " + err.message);
       loadFromData(J.builtInLevels[0]);
     }
   } else if (J.builtInLevels.length > 0) {
-    loadFromData(J.builtInLevels[0]);
+    loadFromData(J.builtInLevels[0]); // loaded behind the title menu
+    document.title = J.title.NAME;
   } else {
     showMessage("No levels found. Check that the levels/ scripts are listed in index.html.");
   }

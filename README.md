@@ -1,6 +1,9 @@
-# jumper.ai
+# Jumper: John Henry's Revenge
 
-A basic 2D platformer, plus a level editor for making your own levels.
+*The machines took the railroad. John Henry is taking it back.*
+
+A 2D platformer starring John Henry, the steel-driving folk hero, against an army of little AI robots,
+plus a level editor for making your own levels.
 The graphics are simple placeholder shapes for now; they are all drawn in one file
 ([`js/render.js`](js/render.js)) so they are easy to replace with real art later.
 
@@ -9,7 +12,9 @@ The graphics are simple placeholder shapes for now; they are all drawn in one fi
 1. Download this repository: on GitHub, click the green **Code** button, then **Download ZIP**.
    (Or, if you use git: `git clone https://github.com/wmahaney/jumper.ai.git`.)
 2. Unzip it.
-3. Double-click **`index.html`**. It opens in your web browser and the game starts.
+3. Double-click **`index.html`**. It opens in your web browser on the title menu.
+   Choose **Play** to start, **Choose level** to pick a level, **Level editor** to make levels,
+   or **How to play** for the controls. Press **Esc** during a level to come back to the menu.
 
 That's it. There is nothing to install and no build step. Any modern browser works
 (Chrome, Edge, Firefox, Safari).
@@ -22,6 +27,7 @@ That's it. There is nothing to install and no build step. Any modern browser wor
 | Jump | Space, ↑, W or Z. Hold it for a higher jump, tap it for a short hop |
 | Drop through a one-way platform | Hold ↓ or S |
 | Restart the level | R |
+| Back to the title menu | Esc |
 | Debug view (hitbox and physics numbers) | F3 or ` |
 
 Use the **Level** menu at the top to switch between levels:
@@ -78,7 +84,7 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Moving platform | 3 blocks wide. Rides back and forth between two points and carries you along. In the editor, click where it starts and drag to where it should go (a dotted line shows the path) |
 | Crumbling block | Solid until you stand on it. It shakes, falls away, and comes back a few seconds later |
 | Crusher | A heavy 2x2 block. When you walk underneath, it shakes, slams down, waits, and slowly rises |
-| Walker enemy | Walks back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
+| AI robot | Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
 
 Getting squashed between a crusher (or a moving block) and a wall also kills you.
 Falling off the bottom of the level also sends you back to the start or last checkpoint.
@@ -101,7 +107,8 @@ The left and right edges of the level are invisible walls.
 | `js/tiles.js` | The list of block and object types and what each one does |
 | `js/level.js` | Loading, checking and saving level files |
 | `js/physics.js` | The physics engine: movement, gravity, jumping, and collision with blocks |
-| `js/render.js` | All drawing. Swap the placeholder shapes for real art here |
+| `js/render.js` | All drawing, including John Henry (`drawJohnHenry`) and the robots (`drawEnemyBody`). Swap the placeholder shapes for real art here |
+| `js/title.js` | The title menu |
 | `js/input.js` | Keyboard controls |
 | `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top |
 | `js/game.js` | The game loop, camera, coins, checkpoints, goal, and death and respawn |
