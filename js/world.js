@@ -27,7 +27,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     platform: { speed: 90, pause: 0.4, height: 14 },
     crumble: { shakeTime: 0.45, respawnTime: 3.0 },
     crusher: { shakeTime: 0.25, fallAccel: 3000, maxFallSpeed: 1200, waitTime: 1.0, riseSpeed: 100, cooldown: 0.6 },
-    enemy: { speed: 60, width: 26, height: 22, stompBounce: 480 },
+    enemy: { speed: 60, width: 26, height: 22, stompBounce: 480 }, // sweeper bot
+    servitor: { speed: 45, width: 24, height: 30, stunnedHeight: 16, stunTime: 4, slideSpeed: 420, kickGrace: 0.25 },
   };
 
   var DIR_VECTORS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -279,8 +280,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return this.state === "falling" && overlaps(p, this);
   };
 
-  // ---------- AI robot enemy ----------
-  // Walks back and forth, turning at walls and ledges. Jump on its head to defeat it.
+  // ---------- Sweeper bot ----------
+  // Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it.
   function Enemy(o) {
     var c = OBSTACLES.enemy;
     this.type = "enemy";
@@ -333,6 +334,95 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return this.state === "alive" && overlaps(p, this);
   };
 
+  // ---------- Servitor ----------
+  // A taller robot. Stomp it and it folds up and powers down (stunned) for a few seconds.
+  // Touch a stunned servitor from the side to kick it: it slides along the ground,
+  // wrecking every robot it hits and bouncing off walls. A sliding servitor is dangerous to you too,
+  // so jump on it to stop it. If you leave a stunned servitor alone, it reboots and walks again.
+  function Servitor(o) {
+    var c = OBSTACLES.servitor;
+    this.type = "servitor";
+    this.w = c.width;
+    this.h = c.height;
+    this.x = o.x * T() + (T() - this.w) / 2;
+    this.y = (o.y + 1) * T() - this.h;
+    this.vx = -c.speed;
+    this.vy = 0;
+    this.state = "walking"; // walking -> stunned -> sliding (or back to walking) ... -> gone
+    this.timer = 0;
+    this.graceTimer = 0; // right after a kick, the slide can't hurt you
+  }
+  Servitor.prototype.setHeight = function (h) {
+    var bottom = this.y + this.h;
+    this.h = h;
+    this.y = bottom - h;
+  };
+  Servitor.prototype.stun = function () {
+    this.state = "stunned";
+    this.timer = OBSTACLES.servitor.stunTime;
+    this.vx = 0;
+    this.setHeight(OBSTACLES.servitor.stunnedHeight);
+  };
+  Servitor.prototype.kick = function (dir) {
+    this.state = "sliding";
+    this.vx = dir * OBSTACLES.servitor.slideSpeed;
+    this.graceTimer = OBSTACLES.servitor.kickGrace;
+  };
+  Servitor.prototype.update = function (dt, world) {
+    var c = OBSTACLES.servitor;
+    if (this.state === "gone") return;
+    this.graceTimer = Math.max(0, this.graceTimer - dt);
+    if (this.state === "stunned") {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = "walking";
+        this.setHeight(c.height);
+        this.vx = -c.speed;
+      }
+    }
+    var level = world.level;
+    var dir = this.vx < 0 ? -1 : 1;
+    var speed = Math.abs(this.vx);
+    this.vy = Math.min(this.vy + Jumper.config.physics.gravity * dt, Jumper.config.physics.maxFallSpeed);
+    var solids = world.solidsExcept(this);
+    var hitWall = Jumper.physics.moveX(this, level, dt, solids);
+    this.vx = dir * speed;
+    var landing = Jumper.physics.moveY(this, level, dt, false, solids);
+    if (hitWall) this.vx = -this.vx;
+    else if (this.state === "walking" && (landing.tile || landing.solid) && !groundAhead(this, level, dir, landing)) this.vx = -this.vx;
+
+    // A sliding servitor wrecks any robot it hits.
+    if (this.state === "sliding") {
+      var self = this;
+      world.entities.forEach(function (e) {
+        if (e === self || !overlaps(self, e)) return;
+        if (e.type === "enemy" && e.state === "alive") {
+          e.state = "squashed";
+          e.timer = 0.4;
+        } else if (e.type === "servitor" && e.state !== "gone") {
+          e.state = "gone";
+        }
+      });
+    }
+    if (this.y > level.height * T() + 64) this.state = "gone";
+  };
+  Servitor.prototype.solid = function () {
+    return null;
+  };
+  Servitor.prototype.hurts = function (p) {
+    if (this.state === "gone" || !overlaps(p, this)) return false;
+    return true; // world.interact decides between stomp, kick and getting hurt
+  };
+
+  // Is there ground just ahead of a walker's front foot? (So it can turn around at ledges.)
+  function groundAhead(body, level, dir, landing) {
+    var s = T();
+    var footX = dir > 0 ? body.x + body.w + 1 : body.x - 1;
+    var t = Jumper.tiles.get(Jumper.level.getTile(level, Math.floor(footX / s), Math.floor((body.y + body.h + 1) / s)));
+    if (t.solid || t.oneWay) return true;
+    return !!(landing.solid && footX >= landing.solid.x && footX <= landing.solid.x + landing.solid.w);
+  }
+
   var CONSTRUCTORS = {
     flamejet: FlameJet,
     firebar: FireBar,
@@ -340,6 +430,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     crumble: Crumble,
     crusher: Crusher,
     enemy: Enemy,
+    servitor: Servitor,
   };
 
   // ---------- The world: all entities together ----------
@@ -398,7 +489,31 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       for (var i = 0; i < world.entities.length; i++) {
         var e = world.entities[i];
         if (!e.hurts(player, world)) continue;
-        if (e.type === "enemy" && player.vy > 0 && prevBottom <= e.y + 8) {
+        var fromAbove = player.vy > 0 && prevBottom <= e.y + 8;
+        if (e.type === "servitor") {
+          if (fromAbove && e.state !== "stunned") {
+            e.stun(); // stomp a walking or sliding servitor: it folds up
+            player.vy = -OBSTACLES.enemy.stompBounce;
+            player.jumpCutAvailable = true;
+            result = "stomp";
+          } else if (e.state === "stunned") {
+            // Kick it away from John Henry.
+            // Kick it away from John Henry (straight on top: the way he's facing).
+            var diff = e.x + e.w / 2 - (player.x + player.w / 2);
+            e.kick(Math.abs(diff) < 3 ? player.facing : diff > 0 ? 1 : -1);
+            if (fromAbove) {
+              player.vy = -OBSTACLES.enemy.stompBounce * 0.7;
+              player.jumpCutAvailable = true;
+            }
+            result = result || "kick";
+          } else if (e.state === "sliding" && e.graceTimer > 0) {
+            // just kicked: no harm
+          } else {
+            return "die";
+          }
+          continue;
+        }
+        if (e.type === "enemy" && fromAbove) {
           e.state = "squashed";
           e.timer = 0.4;
           player.vy = -OBSTACLES.enemy.stompBounce;

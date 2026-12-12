@@ -65,6 +65,10 @@
     var p = state.player;
     p.dead = true;
     state.deaths++;
+    if (state.slot !== null && state.slot !== undefined) {
+      var save = J.save.get(state.slot);
+      if (save) J.save.update(state.slot, { deaths: save.deaths + 1 });
+    }
     state.deathFlash = 1;
     state.dying = DEATH_PAUSE;
     state.world.shake = 0.2;
@@ -117,6 +121,8 @@
     var p = state.player;
     var world = state.world;
 
+    if (state.ending) return updateEnding(dt);
+
     // 1. Move obstacles (and carry the player if standing on a moving one).
     world.update(dt, p);
     if (world.interact(p, p.y + p.h) === "die") return die();
@@ -145,11 +151,97 @@
         if (o.type === "checkpoint") {
           state.activeCheckpoint = i;
           state.respawn = { x: o.x, y: o.y };
-        } else if (!state.complete) {
-          state.complete = true;
+        } else if (!state.complete && !state.ending) {
+          startEnding();
         }
       }
     });
+  }
+
+  // ---------- End of the level ----------
+  // Touch the end marker and John Henry walks up to the data center, swings his hammer, and
+  // smashes it to pieces. If the level has no data center, the level just ends.
+
+  function findDataCenter() {
+    for (var i = 0; i < state.level.objects.length; i++) {
+      if (state.level.objects[i].type === "datacenter") return state.level.objects[i];
+    }
+    return null;
+  }
+
+  function startEnding() {
+    var dc = findDataCenter();
+    if (!dc) return finishLevel();
+    state.ending = { phase: "walk", timer: 0, dc: dc };
+  }
+
+  function updateEnding(dt) {
+    var p = state.player;
+    var e = state.ending;
+    var walking = e.phase === "walk";
+    var input = { left: false, right: walking, jump: false, down: false };
+    state.world.update(dt, p);
+    J.physics.step(p, state.level, input, dt, state.world.solids());
+    p.dead = false; // nothing can hurt John Henry now
+
+    if (e.phase === "walk") {
+      if (p.x + p.w >= e.dc.x * T - 4 || p.vx === 0) {
+        e.phase = "smash";
+        e.timer = 0.45;
+        p.vx = 0;
+      }
+    } else if (e.phase === "smash") {
+      e.timer -= dt;
+      p.swing = Math.min(1, 1 - e.timer / 0.45);
+      if (e.timer <= 0) {
+        e.phase = "boom";
+        e.timer = 1.6;
+        state.dataCenterDestroyed = true;
+        state.world.shake = 0.8;
+        explode(e.dc);
+      }
+    } else if (e.phase === "boom") {
+      e.timer -= dt;
+      p.swing = Math.max(0, p.swing - dt * 3);
+      if (e.timer <= 0) {
+        state.ending = null;
+        finishLevel();
+      }
+    }
+  }
+
+  // Bits of server racks, sparks and smoke flying everywhere.
+  function explode(dc) {
+    var cx = (dc.x + 1.5) * T,
+      cy = (dc.y + 2) * T;
+    var colors = ["#455a64", "#90a4ae", "#00e5ff", "#ffd54f", "#ff6d00", "#263238"];
+    for (var i = 0; i < 70; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var speed = 100 + Math.random() * 450;
+      state.particles.push({
+        x: cx + (Math.random() - 0.5) * 3 * T,
+        y: cy + (Math.random() - 0.5) * 4 * T,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 300,
+        life: 1 + Math.random() * 0.8,
+        size: 3 + Math.random() * 7,
+        color: colors[i % colors.length],
+      });
+    }
+  }
+
+  function finishLevel() {
+    state.complete = true;
+    if (state.slot === null || state.slot === undefined) return;
+    var save = J.save.get(state.slot);
+    if (!save) return;
+    var name = J.save.CAMPAIGN[state.campaignIndex];
+    if (save.completed.indexOf(name) < 0) save.completed.push(name);
+    J.save.update(state.slot, { completed: save.completed });
+  }
+
+  function hasNextLevel() {
+    return state.slot !== null && state.slot !== undefined && state.campaignIndex + 1 < J.save.CAMPAIGN.length;
   }
 
   // ---------- Camera ----------
@@ -203,6 +295,7 @@
       if (o.type === "spawn" || !J.objectTypes[o.type] || J.objectTypes[o.type].obstacle) return;
       if (o.type === "coin" && state.collected[i]) return;
       var st = i === state.activeCheckpoint ? "active" : null;
+      if (o.type === "datacenter") st = state.dataCenterDestroyed ? "destroyed" : null;
       J.render.drawObject(ctx, o, o.x * T - cam.x, o.y * T - cam.y, T, state.time, st);
     });
     state.world.entities.forEach(function (e) {
@@ -256,7 +349,13 @@
         VIEW_H / 2 + 10
       );
       ctx.font = "16px sans-serif";
-      ctx.fillText("Press R to play again  ·  Esc for the menu", VIEW_W / 2, VIEW_H / 2 + 42);
+      var inCampaign = state.slot !== null && state.slot !== undefined;
+      var hint = hasNextLevel()
+        ? "Press Enter for the next level  ·  R to play again  ·  Esc for the menu"
+        : inCampaign
+        ? "You smashed every data center! Press Enter for the menu  ·  R to play again"
+        : "Press R to play again  ·  Esc for the menu";
+      ctx.fillText(hint, VIEW_W / 2, VIEW_H / 2 + 42);
     }
 
     if (messageTimer > 0) {
@@ -394,18 +493,38 @@
   }
 
   function choose(item) {
-    if (item.action === "play") {
-      // A new game starts with the story.
-      menu.screen = "story";
+    menu.confirmErase = null;
+    if (item.action === "play" || item.action === "files") {
+      menu.screen = "files";
       menu.index = 0;
-      menu.storyStart = menuTime;
-      menu.storySkipped = false;
+    } else if (item.action === "file") {
+      menu.slot = item.index;
+      if (!J.save.get(item.index)) {
+        // A new game starts with the story.
+        J.save.create(item.index);
+        menu.screen = "story";
+        menu.index = 0;
+        menu.storyStart = menuTime;
+        menu.storySkipped = false;
+      } else {
+        continueSave(item.index);
+      }
     } else if (item.action === "begin") {
-      // After the story: start the Hazard course (or the first level if it's missing).
-      var idx = J.builtInLevels.findIndex(function (l) {
-        return l.name === "Hazard course";
-      });
-      playBuiltIn(idx >= 0 ? idx : 0);
+      continueSave(menu.slot);
+    } else if (item.action === "erasemode") {
+      menu.screen = "erase";
+      menu.index = 0;
+    } else if (item.action === "erase") {
+      if (menu.lastErasePick === item.index) {
+        J.save.erase(item.index);
+        menu.lastErasePick = null;
+        menu.screen = "files";
+        menu.index = item.index;
+        return;
+      }
+      menu.lastErasePick = item.index;
+      menu.confirmErase = item.index;
+      return;
     } else if (item.action === "level") {
       playBuiltIn(item.index);
     } else if (item.action === "levels" || item.action === "controls") {
@@ -419,9 +538,35 @@
     }
   }
 
+  // Free play from "Choose level": nothing is saved.
   function playBuiltIn(i) {
     select.value = String(i);
     loadFromData(J.builtInLevels[i]);
+    state.slot = null;
+    closeMenu();
+  }
+
+  // Play the next unfinished level of the main game for a save file.
+  function continueSave(slot) {
+    var save = J.save.get(slot);
+    var next = J.save.nextLevel(save);
+    if (next < 0) next = 0; // finished everything: start again from level 1
+    playCampaign(slot, next);
+  }
+
+  function playCampaign(slot, campaignIndex) {
+    var name = J.save.CAMPAIGN[campaignIndex];
+    var i = J.builtInLevels.findIndex(function (l) {
+      return l.name === name;
+    });
+    if (i < 0) {
+      showMessage('Level "' + name + '" is missing from the levels folder.');
+      i = 0;
+    }
+    select.value = String(i);
+    loadFromData(J.builtInLevels[i]);
+    state.slot = slot;
+    state.campaignIndex = campaignIndex;
     closeMenu();
   }
 
@@ -434,9 +579,14 @@
       e.preventDefault();
       return;
     }
+    if (e.code === "ArrowDown" || e.code === "KeyS" || e.code === "ArrowUp" || e.code === "KeyW") {
+      menu.confirmErase = null;
+      menu.lastErasePick = null;
+    }
     if (e.code === "ArrowDown" || e.code === "KeyS") menu.index = (menu.index + 1) % items.length;
     else if (e.code === "ArrowUp" || e.code === "KeyW") menu.index = (menu.index - 1 + items.length) % items.length;
     else if (e.code === "Enter" || e.code === "Space" || e.code === "KeyZ") choose(items[menu.index]);
+    else if (e.code === "Escape" && menu.screen === "erase") choose({ action: "files" });
     else if (e.code === "Escape" && menu.screen !== "main") choose({ action: "back" });
     else return;
     e.preventDefault();
@@ -474,7 +624,19 @@
       return;
     }
     if (e.code === "Escape") return openMenu("main");
-    if (e.code === "KeyR" && currentSource) loadFromData(currentSource); // restart
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && state && state.complete && state.slot !== null && state.slot !== undefined) {
+      if (hasNextLevel()) playCampaign(state.slot, state.campaignIndex + 1);
+      else openMenu("main");
+      return;
+    }
+    if (e.code === "KeyR" && currentSource) {
+      // restart, staying in the same save file
+      var slot = state ? state.slot : null,
+        ci = state ? state.campaignIndex : 0;
+      loadFromData(currentSource);
+      state.slot = slot;
+      state.campaignIndex = ci;
+    }
     if (e.code === "F3" || e.code === "Backquote") {
       debug = !debug;
       e.preventDefault();
