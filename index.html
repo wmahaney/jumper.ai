@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jumper: John Henry's Revenge</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="game-page">
+  <header class="toolbar">
+    <strong>Jumper: John Henry's Revenge</strong>
+    <label>Level
+      <select id="level-select"></select>
+    </label>
+    <label class="button">Open level file…
+      <input id="level-file" type="file" accept=".json,application/json" hidden>
+    </label>
+    <a class="button" href="editor.html">Level editor</a>
+  </header>
+
+  <main>
+    <canvas id="game" width="960" height="540" tabindex="0"></canvas>
+    <p class="help">
+      <b>Move</b> ← → or A D &nbsp;·&nbsp;
+      <b>Jump</b> Space, ↑, W or Z (hold for a higher jump) &nbsp;·&nbsp;
+      <b>Drop through platform</b> hold ↓ or S &nbsp;·&nbsp;
+      <b>Restart</b> R &nbsp;·&nbsp;
+      <b>Menu</b> Esc &nbsp;·&nbsp;
+      <b>Debug view</b> F3 or `
+    </p>
+  </main>
+
+  <!-- Order matters: each file uses things defined by the files above it. -->
+  <script src="js/config.js"></script>
+  <script src="js/tiles.js"></script>
+  <script src="js/level.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/title.js"></script>
+  <!-- Built-in levels. Add a line here for each new level file you put in levels/. -->
+  <script src="levels/test-level.js"></script>
+  <script src="levels/block-sampler.js"></script>
+  <script src="levels/hazard-course.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

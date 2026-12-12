@@ -1,0 +1,507 @@
+// game.js
+// Runs the game: loads a level, runs the physics 60 times a second, follows the player
+// with the camera, and draws everything.
+
+(function () {
+  var J = Jumper;
+  var T = J.config.TILE_SIZE;
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var VIEW_W = canvas.width;
+  var VIEW_H = canvas.height;
+
+  var state = null; // everything about the level being played (set in startLevel)
+  var menu = { open: true, screen: "main", index: 0 }; // the title menu (see title.js)
+  var menuTime = 0;
+  var debug = false;
+  var message = ""; // a short note shown at the top (e.g. errors)
+  var messageTimer = 0;
+
+  // ---------- Starting a level ----------
+
+  function startLevel(level) {
+    state = {
+      level: level,
+      collected: {}, // which coins we picked up (by index)
+      totalCoins: level.objects.filter(function (o) {
+        return o.type === "coin";
+      }).length,
+      respawn: J.level.findSpawn(level),
+      activeCheckpoint: null,
+      deaths: 0,
+      deathFlash: 0, // makes the death counter flash after a death
+      dying: 0, // seconds left of the death effect (player hidden, then respawn)
+      spawnPop: 0, // seconds left of the "appear" effect after respawning
+      particles: [],
+      time: 0,
+      complete: false,
+      camera: { x: 0, y: 0 },
+    };
+    spawnPlayer();
+    snapCamera();
+    document.title = J.title.NAME + " - " + level.name;
+  }
+
+  // Put the player at the start (or last checkpoint) and reset all obstacles and enemies.
+  function spawnPlayer() {
+    state.player = J.physics.createPlayerAtTile(state.respawn.x, state.respawn.y);
+    state.player.jumpHeld = J.input.read().jump; // a jump key still held from the menu shouldn't jump
+    state.world = J.world.create(state.level);
+    state.spawnPop = 0.25;
+  }
+
+  function showMessage(text) {
+    message = text;
+    messageTimer = 4;
+  }
+
+  // ---------- Death and respawn ----------
+  // When you die: the player bursts into pieces, the death count goes up,
+  // and after a short pause you reappear at the last checkpoint. There are no lives.
+
+  var DEATH_PAUSE = 0.8; // seconds before you reappear
+
+  function die() {
+    var p = state.player;
+    p.dead = true;
+    state.deaths++;
+    state.deathFlash = 1;
+    state.dying = DEATH_PAUSE;
+    state.world.shake = 0.2;
+    for (var i = 0; i < 16; i++) {
+      var a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+      var speed = 150 + Math.random() * 200;
+      state.particles.push({
+        x: p.x + p.w / 2,
+        y: p.y + p.h / 2,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 200,
+        life: DEATH_PAUSE,
+        size: 4 + Math.random() * 4,
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    state.particles = state.particles.filter(function (q) {
+      q.vy += 1200 * dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.life -= dt;
+      return q.life > 0;
+    });
+  }
+
+  // ---------- Each physics step ----------
+
+  function update(dt) {
+    if (menu.open) {
+      menuTime += dt;
+      return;
+    }
+    if (!state) return;
+    var input = J.input.read();
+    if (state.complete) input = { left: false, right: false, jump: false, down: false };
+    else state.time += dt;
+    if (state.deathFlash > 0) state.deathFlash = Math.max(0, state.deathFlash - dt);
+    if (state.spawnPop > 0) state.spawnPop = Math.max(0, state.spawnPop - dt);
+    updateParticles(dt);
+
+    if (state.dying > 0) {
+      state.world.update(dt, null); // obstacles keep moving during the death pause
+      state.dying -= dt;
+      if (state.dying <= 0) spawnPlayer();
+      return;
+    }
+
+    var p = state.player;
+    var world = state.world;
+
+    // 1. Move obstacles (and carry the player if standing on a moving one).
+    world.update(dt, p);
+    if (world.interact(p, p.y + p.h) === "die") return die();
+
+    // 2. Move the player, colliding with blocks and with solid obstacles.
+    var prevBottom = p.y + p.h;
+    var events = J.physics.step(p, state.level, input, dt, world.solids());
+    if (events.indexOf("die") >= 0) return die();
+
+    // 3. Touching obstacles and enemies after moving.
+    if (world.interact(p, prevBottom) === "die") return die();
+    touchObjects(p);
+  }
+
+  // Coins, checkpoints and the goal.
+  function touchObjects(p) {
+    state.level.objects.forEach(function (o, i) {
+      var box;
+      if (o.type === "coin") {
+        if (state.collected[i]) return;
+        box = { x: o.x * T + 8, y: o.y * T + 8, w: 16, h: 16 };
+        if (J.physics.overlaps(p, box)) state.collected[i] = true;
+      } else if (o.type === "checkpoint" || o.type === "goal") {
+        box = { x: o.x * T + 4, y: o.y * T, w: T - 8, h: T };
+        if (!J.physics.overlaps(p, box)) return;
+        if (o.type === "checkpoint") {
+          state.activeCheckpoint = i;
+          state.respawn = { x: o.x, y: o.y };
+        } else if (!state.complete) {
+          state.complete = true;
+        }
+      }
+    });
+  }
+
+  // ---------- Camera ----------
+
+  // Keep the player near the middle of the screen, but don't show past the level edges.
+  function cameraTarget() {
+    var p = state.player;
+    var lw = state.level.width * T;
+    var lh = state.level.height * T;
+    var x = p.x + p.w / 2 - VIEW_W / 2;
+    var y = p.y + p.h / 2 - VIEW_H / 2;
+    x = lw <= VIEW_W ? (lw - VIEW_W) / 2 : Math.max(0, Math.min(x, lw - VIEW_W));
+    y = lh <= VIEW_H ? lh - VIEW_H : Math.max(0, Math.min(y, lh - VIEW_H));
+    return { x: x, y: y };
+  }
+
+  function snapCamera() {
+    state.camera = cameraTarget();
+  }
+
+  function updateCamera(dt) {
+    var t = cameraTarget();
+    var k = 1 - Math.exp(-10 * dt); // smooth follow
+    state.camera.x += (t.x - state.camera.x) * k;
+    state.camera.y += (t.y - state.camera.y) * k;
+  }
+
+  // ---------- Drawing ----------
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (menu.open) {
+      J.title.draw(ctx, VIEW_W, VIEW_H, menu, menuTime);
+      return;
+    }
+    if (!state) {
+      ctx.fillStyle = "#222";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      return;
+    }
+    var shake = state.world.shake > 0 ? 4 : 0;
+    var cam = {
+      x: Math.round(state.camera.x + (Math.random() - 0.5) * shake),
+      y: Math.round(state.camera.y + (Math.random() - 0.5) * shake),
+      w: VIEW_W,
+      h: VIEW_H,
+    };
+    J.render.drawLevel(ctx, state.level, cam, 1, { grid: debug, time: state.time });
+
+    state.level.objects.forEach(function (o, i) {
+      if (o.type === "spawn" || !J.objectTypes[o.type] || J.objectTypes[o.type].obstacle) return;
+      if (o.type === "coin" && state.collected[i]) return;
+      var st = i === state.activeCheckpoint ? "active" : null;
+      J.render.drawObject(ctx, o, o.x * T - cam.x, o.y * T - cam.y, T, state.time, st);
+    });
+    state.world.entities.forEach(function (e) {
+      J.render.drawEntity(ctx, e, cam, state.world);
+    });
+
+    if (!state.player.dead) J.render.drawPlayer(ctx, state.player, cam, state.spawnPop / 0.25);
+    J.render.drawParticles(ctx, state.particles, cam);
+    if (state.dying > 0) {
+      ctx.fillStyle = "rgba(255, 0, 0, " + (0.25 * state.dying) / DEATH_PAUSE + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    drawHud();
+    if (debug) drawDebug(cam);
+  }
+
+  function drawHud() {
+    var coins = Object.keys(state.collected).length;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(8, 8, 330, 28);
+    ctx.font = "16px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff";
+    var left = "Coins " + coins + "/" + state.totalCoins + "   ";
+    ctx.fillText(left, 16, 22);
+    var dx = 16 + ctx.measureText(left).width;
+    // The death count flashes red and grows for a moment each time you die.
+    var deathText = "Deaths " + state.deaths;
+    if (state.deathFlash > 0) {
+      ctx.fillStyle = "#ff5252";
+      ctx.font = "bold " + Math.round(16 + 6 * state.deathFlash) + "px sans-serif";
+    }
+    ctx.fillText(deathText, dx, 22);
+    dx += ctx.measureText(deathText).width;
+    ctx.fillStyle = "#fff";
+    ctx.font = "16px sans-serif";
+    ctx.fillText("   Time " + state.time.toFixed(1) + "s", dx, 22);
+
+    if (state.complete) {
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(0, VIEW_H / 2 - 70, VIEW_W, 140);
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.font = "bold 36px sans-serif";
+      ctx.fillText("Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
+      ctx.font = "20px sans-serif";
+      ctx.fillText(
+        "Deaths " + state.deaths + "   ·   Coins " + coins + "/" + state.totalCoins + "   ·   Time " + state.time.toFixed(1) + "s",
+        VIEW_W / 2,
+        VIEW_H / 2 + 10
+      );
+      ctx.font = "16px sans-serif";
+      ctx.fillText("Press R to play again  ·  Esc for the menu", VIEW_W / 2, VIEW_H / 2 + 42);
+    }
+
+    if (messageTimer > 0) {
+      ctx.fillStyle = "rgba(180,0,0,0.85)";
+      ctx.fillRect(0, VIEW_H - 40, VIEW_W, 40);
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.font = "16px sans-serif";
+      ctx.fillText(message, VIEW_W / 2, VIEW_H - 20);
+    }
+  }
+
+  // Press F3 (or the ` key) to see the hitbox and the physics numbers.
+  function drawDebug(cam) {
+    var p = state.player;
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(p.x - cam.x + 0.5, p.y - cam.y + 0.5, p.w - 1, p.h - 1);
+
+    var lines = [
+      "DEBUG (F3 to hide)",
+      "position  x " + p.x.toFixed(1) + "  y " + p.y.toFixed(1),
+      "tile      " + Math.floor((p.x + p.w / 2) / T) + ", " + Math.floor((p.y + p.h - 1) / T),
+      "speed     vx " + p.vx.toFixed(0) + "  vy " + p.vy.toFixed(0),
+      "on ground " + p.onGround + (p.groundTile ? "  (" + J.tiles.get(p.groundTile).name + ")" : "") +
+        (p.groundSolid ? "  (" + J.objectTypes[p.groundSolid.entity.type].name + ")" : ""),
+      "coyote    " + p.coyoteTimer.toFixed(2) + "  buffer " + p.jumpBufferTimer.toFixed(2),
+      "fps       " + fps.toFixed(0),
+    ];
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(VIEW_W - 290, 8, 282, lines.length * 18 + 10);
+    ctx.fillStyle = "#0f0";
+    ctx.font = "13px monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    lines.forEach(function (line, i) {
+      ctx.fillText(line, VIEW_W - 282, 14 + i * 18);
+    });
+  }
+
+  // ---------- Main loop ----------
+  // Physics runs in fixed 1/60 s steps no matter how fast the screen refreshes.
+
+  var lastTime = null;
+  var accumulator = 0;
+  var fps = 60;
+
+  function frame(now) {
+    if (lastTime === null) lastTime = now;
+    var elapsed = Math.min((now - lastTime) / 1000, 0.25); // don't try to catch up after a long pause
+    lastTime = now;
+    if (elapsed > 0) fps = fps * 0.95 + (1 / elapsed) * 0.05;
+
+    accumulator += elapsed;
+    var step = J.config.FIXED_STEP;
+    while (accumulator >= step) {
+      update(step);
+      accumulator -= step;
+    }
+    if (state && !menu.open) updateCamera(elapsed);
+    if (messageTimer > 0) messageTimer -= elapsed;
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Choosing a level ----------
+
+  var select = document.getElementById("level-select");
+  var fileInput = document.getElementById("level-file");
+  var currentSource = null; // remembers the level data so R can restart it
+
+  function loadFromData(data) {
+    try {
+      currentSource = data;
+      startLevel(J.level.fromJSON(data));
+    } catch (err) {
+      showMessage("Could not load level: " + err.message);
+    }
+  }
+
+  J.builtInLevels.forEach(function (data, i) {
+    var opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = data.name || "Level " + (i + 1);
+    select.appendChild(opt);
+  });
+
+  select.addEventListener("change", function () {
+    if (select.value === "custom") return;
+    loadFromData(J.builtInLevels[Number(select.value)]);
+    closeMenu();
+    select.blur(); // give the keyboard back to the game
+  });
+
+  fileInput.addEventListener("change", function () {
+    var file = fileInput.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        loadFromData(JSON.parse(reader.result));
+        addCustomOption(file.name);
+        closeMenu();
+      } catch (err) {
+        showMessage("Could not read " + file.name + ": " + err.message);
+      }
+      fileInput.value = "";
+      fileInput.blur();
+    };
+    reader.readAsText(file);
+  });
+
+  function addCustomOption(label) {
+    var opt = select.querySelector('option[value="custom"]');
+    if (!opt) {
+      opt = document.createElement("option");
+      opt.value = "custom";
+      select.appendChild(opt);
+    }
+    opt.textContent = label;
+    select.value = "custom";
+  }
+
+  // ---------- Title menu ----------
+
+  function openMenu(screen) {
+    menu.open = true;
+    menu.screen = screen || "main";
+    menu.index = 0;
+    document.title = J.title.NAME;
+  }
+
+  function closeMenu() {
+    menu.open = false;
+  }
+
+  function choose(item) {
+    if (item.action === "play") {
+      // A new game starts with the story.
+      menu.screen = "story";
+      menu.index = 0;
+      menu.storyStart = menuTime;
+      menu.storySkipped = false;
+    } else if (item.action === "begin") {
+      // After the story: start the Hazard course (or the first level if it's missing).
+      var idx = J.builtInLevels.findIndex(function (l) {
+        return l.name === "Hazard course";
+      });
+      playBuiltIn(idx >= 0 ? idx : 0);
+    } else if (item.action === "level") {
+      playBuiltIn(item.index);
+    } else if (item.action === "levels" || item.action === "controls") {
+      menu.screen = item.action;
+      menu.index = 0;
+    } else if (item.action === "editor") {
+      window.location.href = "editor.html";
+    } else if (item.action === "back") {
+      menu.screen = "main";
+      menu.index = 0;
+    }
+  }
+
+  function playBuiltIn(i) {
+    select.value = String(i);
+    loadFromData(J.builtInLevels[i]);
+    closeMenu();
+  }
+
+  function menuKey(e) {
+    var items = J.title.itemsFor(menu);
+    // On the story screen, the first press shows the whole text at once.
+    var pressed = e.code === "Enter" || e.code === "Space" || e.code === "KeyZ";
+    if (menu.screen === "story" && pressed && !J.title.storyDone(menu, menuTime)) {
+      menu.storySkipped = true;
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "ArrowDown" || e.code === "KeyS") menu.index = (menu.index + 1) % items.length;
+    else if (e.code === "ArrowUp" || e.code === "KeyW") menu.index = (menu.index - 1 + items.length) % items.length;
+    else if (e.code === "Enter" || e.code === "Space" || e.code === "KeyZ") choose(items[menu.index]);
+    else if (e.code === "Escape" && menu.screen !== "main") choose({ action: "back" });
+    else return;
+    e.preventDefault();
+  }
+
+  // Mouse: hover highlights a menu button, click picks it.
+  function menuHit(e) {
+    var rect = canvas.getBoundingClientRect();
+    var mx = ((e.clientX - rect.left) / rect.width) * VIEW_W;
+    var my = ((e.clientY - rect.top) / rect.height) * VIEW_H;
+    var buttons = J.title.layout(menu, VIEW_W, VIEW_H);
+    for (var i = 0; i < buttons.length; i++) {
+      var b = buttons[i];
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return i;
+    }
+    return -1;
+  }
+  canvas.addEventListener("mousemove", function (e) {
+    if (!menu.open) return;
+    var i = menuHit(e);
+    if (i >= 0) menu.index = i;
+    canvas.style.cursor = i >= 0 ? "pointer" : "default";
+  });
+  canvas.addEventListener("click", function (e) {
+    if (!menu.open) return;
+    var i = menuHit(e);
+    if (menu.screen === "story" && !J.title.storyDone(menu, menuTime)) menu.storySkipped = true;
+    else if (i >= 0) choose(J.title.itemsFor(menu)[i]);
+    canvas.style.cursor = "default";
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (menu.open) {
+      if (!e.repeat) menuKey(e);
+      return;
+    }
+    if (e.code === "Escape") return openMenu("main");
+    if (e.code === "KeyR" && currentSource) loadFromData(currentSource); // restart
+    if (e.code === "F3" || e.code === "Backquote") {
+      debug = !debug;
+      e.preventDefault();
+    }
+  });
+
+  J.input.attach(window);
+
+  // The editor's "Play test" button opens this page with the level in the address (after #play=).
+  var hash = window.location.hash;
+  if (hash.indexOf("#play=") === 0) {
+    try {
+      var data = JSON.parse(decodeURIComponent(hash.slice(6)));
+      loadFromData(data);
+      addCustomOption("Play test: " + (data.name || "level"));
+      closeMenu(); // play tests from the editor skip the title menu
+    } catch (err) {
+      showMessage("Could not read the level from the editor: " + err.message);
+      loadFromData(J.builtInLevels[0]);
+    }
+  } else if (J.builtInLevels.length > 0) {
+    loadFromData(J.builtInLevels[0]); // loaded behind the title menu
+    document.title = J.title.NAME;
+  } else {
+    showMessage("No levels found. Check that the levels/ scripts are listed in index.html.");
+  }
+
+  canvas.focus();
+  requestAnimationFrame(frame);
+})();
