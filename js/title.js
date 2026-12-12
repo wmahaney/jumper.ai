@@ -10,6 +10,37 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   var SUBTITLE = "John Henry's Revenge";
   var TAGLINE = "The machines took the railroad. John Henry is taking it back.";
 
+  // The story shown when you start a new game. It types itself out; press Enter to skip ahead.
+  var STORY =
+    "John Henry, the Steel Driving Man, was the menace of all machines. " +
+    "The AI overlords resurrected him from the grave and ruined his body with cybernetic implants. " +
+    "John Henry used his indomitable human spirit to break free, and now he\u2019s on a path of revenge.";
+  var STORY_SPEED = 40; // letters per second
+
+  // How many letters of the story are showing right now.
+  function storyShown(menu, time) {
+    if (menu.storySkipped) return STORY.length;
+    return Math.min(STORY.length, Math.floor((time - menu.storyStart) * STORY_SPEED));
+  }
+
+  // Split text into lines that fit within maxWidth pixels.
+  function wrap(ctx, text, maxWidth) {
+    var words = text.split(" ");
+    var lines = [];
+    var line = "";
+    words.forEach(function (word) {
+      var test = line ? line + " " + word : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+
   // Menu screens. Each item has a label and an action name that game.js handles.
   function itemsFor(menu) {
     if (menu.screen === "levels") {
@@ -20,6 +51,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       return items;
     }
     if (menu.screen === "controls") return [{ label: "Back", action: "back" }];
+    if (menu.screen === "story") return [{ label: "Begin", action: "begin" }];
     return [
       { label: "Play", action: "play" },
       { label: "Choose level", action: "levels" },
@@ -32,7 +64,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   function layout(menu, w, h) {
     var items = itemsFor(menu);
     var itemH = menu.screen === "levels" ? 34 : 40;
-    var top = menu.screen === "controls" ? h - 90 : 250;
+    var top = menu.screen === "controls" || menu.screen === "story" ? h - 90 : 250;
     return items.map(function (item, i) {
       return { item: item, x: w / 2 - 150, y: top + i * itemH, w: 300, h: itemH - 6 };
     });
@@ -71,6 +103,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var rw = 26 * 2,
         rh = 22 * 2;
       R.drawRobot(ctx, rx, groundY - rh, rw, rh, -1, false, time + i);
+    }
+
+    if (menu.screen === "story") {
+      drawStory(ctx, w, h, menu, time);
+      return;
     }
 
     // Title.
@@ -115,6 +152,45 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillText("↑ ↓ to choose · Enter or Space to select · Esc to go back · or use the mouse", w / 2, h - 12);
   }
 
+  function drawStory(ctx, w, h, menu, time) {
+    ctx.fillStyle = "rgba(62, 39, 35, 0.85)";
+    ctx.fillRect(w / 2 - 330, 40, 660, 260);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillStyle = "#ffd54f";
+    ctx.fillText("John Henry's Revenge", w / 2, 80);
+
+    // Wrap the whole story first, so words don't jump between lines as they type out.
+    ctx.font = "21px Georgia, serif";
+    var lines = wrap(ctx, STORY, 580);
+    var left = storyShown(menu, time);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#fff8e1";
+    lines.forEach(function (line, i) {
+      var part = line.slice(0, Math.max(0, left));
+      left -= line.length + 1;
+      ctx.fillText(part, w / 2 - 290, 135 + i * 34);
+    });
+    ctx.textAlign = "center";
+
+    var done = storyShown(menu, time) >= STORY.length;
+    if (done) {
+      var b = layout(menu, w, h)[0];
+      ctx.fillStyle = "#7b1f1f";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = "#ffd54f";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
+      ctx.fillStyle = "#fff8e1";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("Begin", b.x + b.w / 2, b.y + b.h / 2 + 1);
+    }
+    ctx.font = "13px sans-serif";
+    ctx.fillStyle = "#4e342e";
+    ctx.fillText(done ? "Enter or Space to begin · Esc to go back" : "Enter or Space to skip ahead", w / 2, h - 12);
+  }
+
   function drawControls(ctx, w) {
     var lines = [
       ["Move", "← → or A D"],
@@ -141,6 +217,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   Jumper.title = {
     NAME: "Jumper: John Henry's Revenge",
+    STORY: STORY,
+    storyDone: function (menu, time) {
+      return storyShown(menu, time) >= STORY.length;
+    },
     itemsFor: itemsFor,
     layout: layout,
     draw: draw,

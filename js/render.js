@@ -30,6 +30,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       glow: "#00e5ff", // the hammer's power strip
       eyePlate: "#90a4ae", // robot eye
       eyeGlow: "#ff1744",
+      metalArm: "#90a4ae", // bionic arm
+      metalArmDark: "#546e7a",
     },
     robot: {
       body: "#b0bec5",
@@ -590,9 +592,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(8, 15, 1, 1);
     ctx.fillRect(16, 15, 1, 1);
 
-    // Front arm (rolled-up sleeve) reaching to the hammer handle.
-    ctx.fillStyle = C.skin;
-    ctx.fillRect(17, 13, 4, 7);
+    // Bionic front arm reaching to the hammer handle: steel plates, a glowing elbow joint
+    // and a metal hand.
+    ctx.fillStyle = C.metalArm;
+    ctx.fillRect(17, 12, 4, 8);
+    ctx.fillStyle = C.metalArmDark;
+    ctx.fillRect(17, 15, 4, 1); // plate seams
+    ctx.fillRect(17, 18, 4, 1);
+    ctx.fillStyle = C.glow;
+    ctx.fillRect(18, 16, 2, 2); // elbow joint light
+    ctx.fillStyle = C.metalArmDark;
+    ctx.fillRect(16, 19, 4, 2); // hand gripping the handle
 
     // Head, cap and face.
     ctx.fillStyle = C.skin;
@@ -602,13 +612,18 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(15, 2, 6, 2); // cap brim
     ctx.fillStyle = C.hair;
     ctx.fillRect(8, 3, 2, 3); // sideburn
-    // Robot eye: a steel eyepiece with a glowing red lens.
+    // One human eye...
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(10, 5, 2, 2);
+    ctx.fillStyle = "#1b1b1b";
+    ctx.fillRect(11, 5, 1, 2);
+    // ...and one robot eye: a steel eyepiece with a glowing red lens.
     ctx.fillStyle = C.eyePlate;
-    ctx.fillRect(13, 4, 5, 4);
+    ctx.fillRect(14, 4, 4, 4);
     ctx.fillStyle = C.eyeGlow;
     ctx.fillRect(15, 5, 2, 2);
     ctx.fillStyle = C.hammerShine;
-    ctx.fillRect(13, 4, 1, 1); // bolt
+    ctx.fillRect(17, 4, 1, 1); // bolt
     ctx.fillStyle = C.mouth;
     ctx.fillRect(14, 9, 3, 1);
 
