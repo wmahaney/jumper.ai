@@ -13,7 +13,8 @@ The graphics are simple placeholder shapes for now; they are all drawn in one fi
    (Or, if you use git: `git clone https://github.com/wmahaney/jumper.ai.git`.)
 2. Unzip it.
 3. Double-click **`index.html`**. It opens in your web browser on the title menu.
-   Choose **Play** to start a new game (it opens with the story; press Enter to skip ahead), **Choose level** to pick a level, **Level editor** to make levels,
+   Choose **Play**, then pick one of **three save files**. A new file opens with the story
+   (press Enter to skip ahead); a used file carries on from the next level you haven't beaten. **Choose level** to pick a level, **Level editor** to make levels,
    or **How to play** for the controls. Press **Esc** during a level to come back to the menu.
 
 That's it. There is nothing to install and no build step. Any modern browser works
@@ -32,9 +33,23 @@ That's it. There is nothing to install and no build step. Any modern browser wor
 
 Use the **Level** menu at the top to switch between levels:
 
+- **Level 1: The Rail Yard**: the first level of the main game. Introduces sweeper bots,
+  servitors, gaps and a few hazards, and ends at a data center for John Henry to smash.
 - **Flat test level**: an empty, flat floor for trying out the physics.
 - **Block sampler**: one of every basic block type.
 - **Hazard course**: every hazard and obstacle in a row, with checkpoints along the way.
+
+### Save files
+
+There are three save files. Each one remembers which levels of the main game you've beaten and
+your total death count. Use **Erase a file** on the file menu to clear one (pick it twice to confirm).
+Levels picked from **Choose level** are free play and aren't saved.
+Save files live in your browser, so clearing the browser's site data erases them.
+
+### Finishing a level
+
+Touch the **End marker** and John Henry walks up to the AI's **data center**, swings his hammer,
+and smashes it. In the main game, press **Enter** to go on to the next level.
 
 ### Dying
 
@@ -75,7 +90,8 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Player start | Where you begin. Only one per level; placing another moves it |
 | Coin | Collect them. The counter is at the top left |
 | Checkpoint | Touch it and you respawn here instead of at the start |
-| Goal flag | Touch it to finish the level |
+| End marker | Touch it to finish the level |
+| Data center | 3 wide, 4 tall. Put it after the end marker: John Henry smashes it when you finish |
 
 | Obstacle | What it does |
 | --- | --- |
@@ -84,7 +100,8 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Moving platform | 3 blocks wide. Rides back and forth between two points and carries you along. In the editor, click where it starts and drag to where it should go (a dotted line shows the path) |
 | Crumbling block | Solid until you stand on it. It shakes, falls away, and comes back a few seconds later |
 | Crusher | A heavy 2x2 block. When you walk underneath, it shakes, slams down, waits, and slowly rises |
-| AI robot | Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
+| Sweeper bot | A little robot with a spinning brush. Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
+| Servitor | A taller robot. Jump on it to stun it (it folds into a cube). Touch the cube to kick it: it slides along, wrecking every robot it hits. A sliding servitor can hurt you too, so jump on it to stop it. Leave it alone and it reboots after 4 seconds |
 
 Getting squashed between a crusher (or a moving block) and a wall also kills you.
 Falling off the bottom of the level also sends you back to the start or last checkpoint.
@@ -108,7 +125,8 @@ The left and right edges of the level are invisible walls.
 | `js/level.js` | Loading, checking and saving level files |
 | `js/physics.js` | The physics engine: movement, gravity, jumping, and collision with blocks |
 | `js/render.js` | All drawing, including John Henry (`drawJohnHenry`) and the robots (`drawEnemyBody`). Swap the placeholder shapes for real art here |
-| `js/title.js` | The title menu |
+| `js/title.js` | The title menu, save file menu and story screen |
+| `js/save.js` | The three save files, and the order of levels in the main game (`CAMPAIGN`) |
 | `js/input.js` | Keyboard controls |
 | `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top |
 | `js/game.js` | The game loop, camera, coins, checkpoints, goal, and death and respawn |
@@ -144,4 +162,4 @@ This needs [Node.js](https://nodejs.org) (version 22 or newer). In a terminal, i
 npm test
 ```
 
-You should see `# pass 32` and `# fail 0` at the end.
+You should see `# pass 37` and `# fail 0` at the end.

@@ -188,10 +188,11 @@ test("loading rejects files that are not levels", () => {
 });
 
 test("built-in levels load without errors", () => {
+  require(path.join(__dirname, "..", "levels", "level-1.js"));
   require(path.join(__dirname, "..", "levels", "test-level.js"));
   require(path.join(__dirname, "..", "levels", "block-sampler.js"));
   require(path.join(__dirname, "..", "levels", "hazard-course.js"));
-  assert.ok(J.builtInLevels.length >= 3);
+  assert.ok(J.builtInLevels.length >= 4);
   for (const data of J.builtInLevels) {
     const level = J.level.fromJSON(data);
     assert.ok(level.objects.some((o) => o.type === "spawn"), `${level.name} should have a player start`);
@@ -199,7 +200,7 @@ test("built-in levels load without errors", () => {
 });
 
 test("flat test level: player can run the whole length without getting stuck", () => {
-  const level = J.level.fromJSON(J.builtInLevels[0]);
+  const level = J.level.fromJSON(J.builtInLevels.find((l) => l.name === "Flat test level"));
   const s = J.level.findSpawn(level);
   const p = J.physics.createPlayerAtTile(s.x, s.y);
   run(p, level, { ...IDLE, right: true }, 60 * 15);
@@ -396,4 +397,79 @@ test("obstacle settings (direction, path) survive save and load", () => {
   const loaded = J.level.fromJSON(JSON.parse(J.level.toText(level)));
   assert.deepEqual(loaded.objects[1], { type: "flamejet", x: 3, y: 7, dir: "left" });
   assert.deepEqual(loaded.objects[2], { type: "platform", x: 5, y: 4, toX: 12, toY: 2 });
+});
+
+// ---------- Servitors, save files ----------
+
+test("servitor: stomp stuns it, touching it kicks it, and the slide wrecks other robots", () => {
+  const rows = [wide(20), wide(20), wide(20), wide(20), wide(20, "#")];
+  const level = makeLevelWith(rows, [
+    { type: "servitor", x: 5, y: 3 },
+    { type: "enemy", x: 12, y: 3 },
+  ]);
+  const world = J.world.create(level);
+  const [servitor, sweeper] = world.entities;
+  servitor.vx = 0;
+  // Stomp from above.
+  const p = J.physics.createPlayerAtTile(5, 0);
+  let results = runGame(p, level, world, IDLE, 50);
+  assert.ok(results.includes("stomp"), "should stomp: " + results);
+  assert.ok(servitor.state === "stunned" || servitor.state === "sliding");
+  // Walk into it from the left to kick it right (if the bounce didn't already).
+  if (servitor.state === "stunned") {
+    p.x = servitor.x - p.w - 2;
+    p.y = 4 * T - p.h;
+    p.vy = 0;
+    results = runGame(p, level, world, { ...IDLE, right: true }, 20);
+  }
+  assert.equal(servitor.state, "sliding");
+  assert.ok(servitor.vx > 0, "should slide away from John Henry");
+  for (let i = 0; i < 60; i++) world.update(DT, null);
+  assert.notEqual(sweeper.state, "alive", "the slide should wreck the sweeper bot");
+});
+
+test("servitor: walking into an awake one kills you", () => {
+  const level = makeLevelWith([wide(12), wide(12), wide(12), wide(12, "#")], [{ type: "servitor", x: 8, y: 2 }]);
+  const world = J.world.create(level);
+  world.entities[0].update = function () {};
+  const p = J.physics.createPlayerAtTile(2, 2);
+  assert.ok(runGame(p, level, world, { ...IDLE, right: true }, 120).includes("die"));
+});
+
+test("servitor reboots if left stunned", () => {
+  const level = makeLevelWith([wide(12), wide(12), wide(12, "#")], [{ type: "servitor", x: 5, y: 1 }]);
+  const world = J.world.create(level);
+  const s = world.entities[0];
+  s.stun();
+  for (let i = 0; i < 60 * 5; i++) world.update(DT, null);
+  assert.equal(s.state, "walking");
+  assert.equal(s.h, J.world.OBSTACLES.servitor.height);
+});
+
+test("save files: create, track progress and deaths, erase", () => {
+  const store = {};
+  globalThis.localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => (store[k] = String(v)),
+  };
+  require(path.join(__dirname, "..", "js", "save.js"));
+  const S = J.save;
+  assert.equal(S.get(0), null);
+  S.create(0);
+  assert.equal(S.nextLevel(S.get(0)), 0);
+  S.update(0, { deaths: 3, completed: [S.CAMPAIGN[0]] });
+  assert.equal(S.nextLevel(S.get(0)), 1);
+  assert.match(S.describe(0), /3 deaths/);
+  assert.equal(S.get(1), null, "other files are untouched");
+  S.erase(0);
+  assert.equal(S.get(0), null);
+});
+
+test("level 1 ends with an end marker and a data center", () => {
+  const level = J.level.fromJSON(J.builtInLevels.find((l) => l.name === "Level 1: The Rail Yard"));
+  const goal = level.objects.find((o) => o.type === "goal");
+  const dc = level.objects.find((o) => o.type === "datacenter");
+  assert.ok(goal && dc && dc.x > goal.x, "data center should be past the end marker");
+  // The data center sits on solid ground.
+  for (let x = dc.x; x < dc.x + 3; x++) assert.ok(J.physics.isSolidTile(level, x, dc.y + 4));
 });
