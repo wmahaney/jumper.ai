@@ -52,6 +52,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     }
     if (menu.screen === "controls") return [{ label: "Back", action: "back" }];
     if (menu.screen === "story") return [{ label: "Begin", action: "begin" }];
+    if (menu.screen === "files" || menu.screen === "erase") {
+      var files = [];
+      for (var f = 0; f < Jumper.save.SLOTS; f++) {
+        var label = Jumper.save.describe(f);
+        if (menu.screen === "erase" && menu.confirmErase === f) label = "Press again to erase File " + (f + 1);
+        files.push({ label: label, action: menu.screen === "erase" ? "erase" : "file", index: f });
+      }
+      if (menu.screen === "files") files.push({ label: "Erase a file", action: "erasemode" });
+      files.push({ label: "Back", action: menu.screen === "erase" ? "files" : "back" });
+      return files;
+    }
     return [
       { label: "Play", action: "play" },
       { label: "Choose level", action: "levels" },
@@ -65,8 +76,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     var items = itemsFor(menu);
     var itemH = menu.screen === "levels" ? 34 : 40;
     var top = menu.screen === "controls" || menu.screen === "story" ? h - 90 : 250;
+    var bw = menu.screen === "files" || menu.screen === "erase" ? 460 : 300;
     return items.map(function (item, i) {
-      return { item: item, x: w / 2 - 150, y: top + i * itemH, w: 300, h: itemH - 6 };
+      return { item: item, x: w / 2 - bw / 2, y: top + i * itemH, w: bw, h: itemH - 6 };
     });
   }
 
@@ -126,16 +138,19 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillText(TAGLINE, w / 2, 200);
 
     if (menu.screen === "controls") drawControls(ctx, w);
-    if (menu.screen === "levels") {
+    var headings = { levels: "Choose a level (free play)", files: "Choose a save file", erase: "Erase which file?" };
+    if (headings[menu.screen]) {
       ctx.font = "bold 18px sans-serif";
       ctx.fillStyle = "#3e2723";
-      ctx.fillText("Choose a level", w / 2, 232);
+      ctx.fillText(headings[menu.screen], w / 2, 232);
     }
 
     // Menu buttons.
+    var bw = layout(menu, w, h).length ? layout(menu, w, h)[0].w : 300;
     layout(menu, w, h).forEach(function (b, i) {
       var selected = i === menu.index;
-      ctx.fillStyle = selected ? "#7b1f1f" : "rgba(62, 39, 35, 0.75)";
+      var danger = b.item.action === "erase" && menu.confirmErase === b.item.index;
+      ctx.fillStyle = danger ? "#c62828" : selected ? "#7b1f1f" : "rgba(62, 39, 35, 0.75)";
       ctx.fillRect(b.x, b.y, b.w, b.h);
       if (selected) {
         ctx.strokeStyle = "#ffd54f";
@@ -143,7 +158,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
       }
       ctx.fillStyle = "#fff8e1";
-      ctx.font = (selected ? "bold " : "") + "20px sans-serif";
+      ctx.font = (selected ? "bold " : "") + (bw > 300 ? "18px" : "20px") + " sans-serif";
       ctx.fillText(b.item.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
     });
 

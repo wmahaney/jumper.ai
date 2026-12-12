@@ -16,10 +16,16 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     johnHenry: {
       skin: "#6b4226",
       hair: "#1b1b1b",
-      cap: "#7b1f1f",
-      shirt: "#e8dcc0",
-      denim: "#2f5d9e",
+      cap: "#546e7a", // striped railroad cap
+      capStripe: "#cfd8dc",
+      shirt: "#b5532a", // rust work shirt
+      denim: "#5b6236", // olive canvas overalls
       button: "#ffd54f",
+      belt: "#4e342e",
+      buckle: "#bdbdbd",
+      spike: "#9e9e9e", // railroad spikes
+      tie: "#6d4c41", // railroad tie wood
+      tieGrain: "#4e342e",
       boots: "#3e2723",
       mouth: "#3b2314",
       handle: "#455a64", // steel hammer shaft
@@ -192,26 +198,92 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.strokeStyle = "#c79a00";
       ctx.lineWidth = Math.max(1, 2 * k);
       ctx.stroke();
-    } else if (type === "checkpoint" || type === "goal") {
-      var color =
-        type === "goal" ? STYLE.objects.goal : state === "active" ? STYLE.objects.checkpointActive : STYLE.objects.checkpoint;
+    } else if (type === "checkpoint") {
       ctx.fillStyle = "#555";
       ctx.fillRect(x + 6 * k, y + 2 * k, 3 * k, s - 2 * k); // pole
-      ctx.fillStyle = color;
+      ctx.fillStyle = state === "active" ? STYLE.objects.checkpointActive : STYLE.objects.checkpoint;
       ctx.beginPath(); // flag
       ctx.moveTo(x + 9 * k, y + 3 * k);
-      ctx.lineTo(x + (type === "goal" ? 28 : 22) * k, y + 9 * k);
+      ctx.lineTo(x + 22 * k, y + 9 * k);
       ctx.lineTo(x + 9 * k, y + 15 * k);
       ctx.closePath();
       ctx.fill();
-      if (type === "goal") {
-        ctx.fillStyle = "#fff";
-        ctx.font = "bold " + Math.round(9 * k) + "px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("★", x + 15 * k, y + 9 * k);
+    } else if (type === "goal") {
+      // End marker: a wooden railroad milepost with an "END" sign.
+      ctx.fillStyle = "#6d4c41";
+      ctx.fillRect(x + 13 * k, y + 8 * k, 6 * k, s - 8 * k);
+      ctx.fillStyle = "#fff8e1";
+      ctx.fillRect(x + 2 * k, y + 1 * k, 28 * k, 12 * k);
+      ctx.strokeStyle = "#3e2723";
+      ctx.lineWidth = Math.max(1, k);
+      ctx.strokeRect(x + 2 * k, y + 1 * k, 28 * k, 12 * k);
+      ctx.fillStyle = "#7b1f1f";
+      ctx.font = "bold " + Math.round(9 * k) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("END", x + 16 * k, y + 7.5 * k);
+    } else if (type === "datacenter") {
+      drawDataCenter(ctx, x, y, s, time, state === "destroyed");
+    }
+  }
+
+  // The AI's data center: 3 tiles wide, 4 tall, full of blinking server racks,
+  // with a big red AI eye on the roof. destroyed = a smoking pile of rubble.
+  function drawDataCenter(ctx, x, y, s, time, destroyed) {
+    var w = 3 * s,
+      h = 4 * s,
+      k = s / 32;
+    if (destroyed) {
+      ctx.fillStyle = "#37474f";
+      ctx.beginPath();
+      ctx.moveTo(x, y + h);
+      ctx.lineTo(x + w * 0.15, y + h - 26 * k);
+      ctx.lineTo(x + w * 0.4, y + h - 40 * k);
+      ctx.lineTo(x + w * 0.6, y + h - 22 * k);
+      ctx.lineTo(x + w * 0.85, y + h - 34 * k);
+      ctx.lineTo(x + w, y + h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillRect(x + w * 0.3, y + h - 20 * k, 4 * k, 3 * k);
+      ctx.fillStyle = "rgba(80, 80, 80, 0.35)";
+      for (var p = 0; p < 3; p++) {
+        var r = (10 + p * 6) * k;
+        ctx.beginPath();
+        ctx.arc(x + w * (0.3 + p * 0.2), y + h - 50 * k - p * 18 * k - ((time * 20) % 20) * k, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    // building
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(x, y + 10 * k, w, h - 10 * k);
+    ctx.fillStyle = "#37474f";
+    ctx.fillRect(x + 4 * k, y + 14 * k, w - 8 * k, h - 18 * k);
+    // server racks with blinking lights
+    for (var col = 0; col < 3; col++) {
+      var rx = x + (8 + col * 30) * k;
+      ctx.fillStyle = "#1c262b";
+      ctx.fillRect(rx, y + 22 * k, 22 * k, h - 30 * k);
+      for (var row = 0; row < 9; row++) {
+        var on = Math.sin(time * 5 + col * 7 + row * 3) > 0;
+        ctx.fillStyle = on ? (row % 3 === 0 ? "#76ff03" : "#00e5ff") : "#004d40";
+        ctx.fillRect(rx + 3 * k, y + (26 + row * 11) * k, 4 * k, 3 * k);
+        ctx.fillStyle = "#455a64";
+        ctx.fillRect(rx + 9 * k, y + (26 + row * 11) * k, 10 * k, 3 * k);
       }
     }
+    // roof with the AI eye
+    ctx.fillStyle = "#455a64";
+    ctx.fillRect(x - 2 * k, y + 6 * k, w + 4 * k, 6 * k);
+    ctx.fillStyle = "#263238";
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + 6 * k, 9 * k, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = Math.sin(time * 2) > -0.3 ? "#ff1744" : "#7f0000";
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + 3 * k, 4 * k, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // ---------- Obstacles ----------
@@ -309,7 +381,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     for (var i = 1; i < 3; i++) ctx.fillRect(x + (i * w) / 3 - 1, y + 2, 2, h - 5);
   }
 
-  // A little AI robot: tank treads, a boxy body, a visor with one glowing eye, and a blinking antenna.
+  // Sweeper bot: a little AI robot on tank treads with a spinning brush out front,
+  // a boxy body, a visor with one glowing eye, and a blinking antenna.
   // Placeholder art: replace this function with a sprite later.
   function drawEnemyBody(ctx, x, y, w, h, facing, squashed, time) {
     var C = STYLE.robot;
@@ -327,6 +400,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       }
       return;
     }
+    // spinning brush at the front, by the ground
+    var bx = facing < 0 ? x - 2 * k : x + w + 2 * k;
+    ctx.strokeStyle = "#fbc02d";
+    ctx.lineWidth = Math.max(1, k);
+    ctx.beginPath();
+    for (var bristle = 0; bristle < 6; bristle++) {
+      var ang = time * 12 + (bristle * Math.PI) / 3;
+      ctx.moveTo(bx, y + h - 4 * k);
+      ctx.lineTo(bx + Math.cos(ang) * 4 * k, y + h - 4 * k + Math.sin(ang) * 4 * k);
+    }
+    ctx.stroke();
     // treads
     ctx.fillStyle = C.tread;
     ctx.fillRect(x + 1 * k, y + h - 6 * k, w - 2 * k, 6 * k);
@@ -360,6 +444,59 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fill();
   }
 
+  // Servitor: a tall, thin AI servant robot with a domed head, one red slit eye, and long arms.
+  // Stunned, it folds up into a cube with a dim light; sliding, it trails speed lines.
+  function drawServitor(ctx, x, y, w, h, facing, state, time) {
+    var C = STYLE.robot;
+    var k = w / 24;
+    time = time || 0;
+    if (state === "stunned" || state === "sliding") {
+      ctx.fillStyle = "#5c6bc0";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#3949ab";
+      ctx.fillRect(x, y + h - 4 * k, w, 4 * k);
+      ctx.fillRect(x + w / 2 - k, y, 2 * k, h);
+      ctx.fillStyle = state === "sliding" || Math.sin(time * 10) > 0 ? "#ff1744" : "#5d0000";
+      ctx.fillRect(x + w / 2 - 3 * k, y + 4 * k, 6 * k, 3 * k);
+      if (state === "sliding") {
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        var back = facing < 0 ? x + w + 4 : x - 4;
+        var d = facing < 0 ? 1 : -1;
+        for (var i = 0; i < 3; i++) {
+          ctx.moveTo(back, y + 3 + i * 5);
+          ctx.lineTo(back + d * 10, y + 3 + i * 5);
+        }
+        ctx.stroke();
+      }
+      return;
+    }
+    var step = Math.sin(time * 8) * 2 * k;
+    // legs
+    ctx.fillStyle = "#3949ab";
+    ctx.fillRect(x + 6 * k + step, y + 22 * k, 4 * k, 8 * k);
+    ctx.fillRect(x + 14 * k - step, y + 22 * k, 4 * k, 8 * k);
+    // body
+    ctx.fillStyle = "#5c6bc0";
+    ctx.fillRect(x + 4 * k, y + 10 * k, 16 * k, 13 * k);
+    ctx.fillStyle = C.eye;
+    ctx.fillRect(x + 9 * k, y + 14 * k, 6 * k, 2 * k); // chest light
+    // arms
+    ctx.fillStyle = "#3949ab";
+    var armX = facing < 0 ? x + 1 * k : x + 19 * k;
+    ctx.fillRect(armX, y + 11 * k, 4 * k, 11 * k);
+    // head
+    ctx.fillStyle = "#7986cb";
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + 8 * k, 7 * k, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(x + 5 * k, y + 8 * k, 14 * k, 3 * k);
+    ctx.fillStyle = "#ff1744";
+    var eyeX = facing < 0 ? x + 6 * k : x + 12 * k;
+    ctx.fillRect(eyeX, y + 5 * k, 6 * k, 2 * k);
+  }
+
   // Editor picture of an obstacle at its tile. o may have dir / toX / toY.
   function drawObstacleIcon(ctx, type, o, x, y, s) {
     var dir = o.dir || "up";
@@ -387,6 +524,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var ew = (26 / 32) * s,
         eh = (22 / 32) * s;
       drawEnemyBody(ctx, x + (s - ew) / 2, y + s - eh, ew, eh, -1, false);
+    } else if (type === "servitor") {
+      var sw = (24 / 32) * s,
+        sh = (30 / 32) * s;
+      drawServitor(ctx, x + (s - sw) / 2, y + s - sh, sw, sh, -1, "walking", 0);
     }
   }
 
@@ -435,6 +576,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     } else if (e.type === "enemy") {
       if (e.state === "gone") return;
       drawEnemyBody(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state === "squashed", time);
+    } else if (e.type === "servitor") {
+      if (e.state === "gone") return;
+      drawServitor(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state, time);
     }
   }
 
@@ -442,7 +586,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   function drawParticles(ctx, particles, view) {
     var colors = [STYLE.johnHenry.denim, STYLE.johnHenry.shirt, STYLE.johnHenry.skin, STYLE.johnHenry.cap];
     particles.forEach(function (q, i) {
-      ctx.fillStyle = colors[i % colors.length];
+      ctx.fillStyle = q.color || colors[i % colors.length];
       ctx.globalAlpha = Math.max(0, Math.min(1, q.life * 2));
       ctx.fillRect(q.x - view.x - q.size / 2, q.y - view.y - q.size / 2, q.size, q.size);
     });
@@ -505,7 +649,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.restore();
       return;
     }
-    drawJohnHenry(ctx, x, y, p.facing, pose(p));
+    var ps = pose(p);
+    ps.swing = p.swing || 0;
+    drawJohnHenry(ctx, x, y, p.facing, ps);
   }
 
   // Which way John Henry's legs are: "stand", "run" (with a step phase) or "jump".
@@ -522,15 +668,50 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     var C = STYLE.johnHenry;
     ctx.save();
     if (facing < 0) {
-      // draw him facing right, mirrored
+      // draw him facing right, mirrored, so all his gear flips with him
       ctx.translate(x + 24, y);
       ctx.scale(-1, 1);
     } else {
       ctx.translate(x, y);
     }
 
-    // Robotic hammer resting on his back shoulder: a steel shaft with grip bands,
+    // How his body moves: bobbing up and down and leaning forward while running,
+    // and lifting while in the air. Everything above the legs shifts together.
+    var bob = 0,
+      lean = 0,
+      jiggle = 0;
+    if (ps.kind === "run") {
+      bob = -Math.round(Math.abs(Math.sin(ps.phase)) * 2);
+      lean = 1;
+      jiggle = Math.sin(ps.phase * 2);
+    } else if (ps.kind === "jump") {
+      bob = -1;
+      jiggle = 1;
+    }
+
+    // ---- Gear strapped to his back (drawn first, behind him) ----
+    ctx.save();
+    ctx.translate(lean, bob);
+    // A railroad tie strapped upright on his back.
+    ctx.fillStyle = C.tie;
+    ctx.fillRect(1, 7 + jiggle * 0.5, 5, 15);
+    ctx.fillStyle = C.tieGrain;
+    ctx.fillRect(2, 9 + jiggle * 0.5, 1, 11);
+    ctx.fillRect(4, 8 + jiggle * 0.5, 1, 9);
+    ctx.fillStyle = C.spike;
+    ctx.fillRect(3, 8 + jiggle * 0.5, 1, 1); // bolts
+    ctx.fillRect(3, 20 + jiggle * 0.5, 1, 1);
+
+    // Robotic hammer strapped across his back: a steel shaft with grip bands,
     // and a machine head with a glowing power strip and rivets.
+    // ps.swing (0 to 1) swings it over his head and down in front of him.
+    ctx.save();
+    ctx.translate(0, jiggle);
+    if (ps.swing) {
+      ctx.translate(13, 13);
+      ctx.rotate(ps.swing * Math.PI * 0.95);
+      ctx.translate(-13, -13);
+    }
     ctx.strokeStyle = C.handle;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -538,13 +719,12 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.lineTo(1, 1);
     ctx.stroke();
     ctx.strokeStyle = C.handleBand;
-    ctx.lineWidth = 3;
     ctx.beginPath();
     for (var band = 0.25; band < 0.9; band += 0.25) {
-      var bx = 16 - 15 * band,
-        by = 19 - 18 * band;
-      ctx.moveTo(bx - 0.8, by - 1);
-      ctx.lineTo(bx + 0.8, by + 1);
+      var hx = 16 - 15 * band,
+        hy = 19 - 18 * band;
+      ctx.moveTo(hx - 0.8, hy - 1);
+      ctx.lineTo(hx + 0.8, hy + 1);
     }
     ctx.stroke();
     ctx.save();
@@ -563,8 +743,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(-4, 2, 1, 1);
     ctx.fillRect(3, 2, 1, 1);
     ctx.restore();
+    ctx.restore();
+    ctx.restore();
 
-    // Legs (overalls) and boots.
+    // ---- Legs (work trousers) and boots: these do the walking, so they don't bob ----
     var a = 0,
       b = 0;
     if (ps.kind === "run") {
@@ -581,19 +763,44 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(6 + a, 27, 7, 3);
     ctx.fillRect(12 + b, 27, 7, 3);
 
-    // Shirt and overall bib with straps.
+    // ---- Upper body: shifts with every step ----
+    ctx.save();
+    ctx.translate(lean, bob);
+
+    // Work shirt and overall bib with straps.
     ctx.fillStyle = C.shirt;
     ctx.fillRect(5, 11, 15, 10);
     ctx.fillStyle = C.denim;
-    ctx.fillRect(7, 15, 11, 7);
+    ctx.fillRect(7, 15, 11, 6);
     ctx.fillRect(7, 11, 2, 4);
     ctx.fillRect(16, 11, 2, 4);
     ctx.fillStyle = C.button;
     ctx.fillRect(8, 15, 1, 1);
     ctx.fillRect(16, 15, 1, 1);
 
+    // Leather strap across his chest that holds the hammer and tie on his back.
+    ctx.strokeStyle = C.belt;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(17, 11);
+    ctx.lineTo(6, 20);
+    ctx.stroke();
+
+    // Railroad spike belt: a leather belt with spikes hanging from it that swing as he moves.
+    ctx.fillStyle = C.belt;
+    ctx.fillRect(5, 20, 15, 2);
+    ctx.fillStyle = C.buckle;
+    ctx.fillRect(11, 20, 3, 2);
+    for (var sp = 0; sp < 4; sp++) {
+      var sx = 6 + sp * 4 + (sp === 2 ? 1 : 0);
+      var swing = Math.round(jiggle * (sp % 2 ? 1 : -1) * 0.6);
+      ctx.fillStyle = C.spike;
+      ctx.fillRect(sx - 1 + swing, 22, 3, 1); // spike head
+      ctx.fillRect(sx + swing, 23, 1, 3); // spike shaft
+    }
+
     // Bionic front arm reaching to the hammer handle: steel plates, a glowing elbow joint
-    // and a metal hand.
+    // and a metal hand, with a rail-tie pad strapped on the shoulder.
     ctx.fillStyle = C.metalArm;
     ctx.fillRect(17, 12, 4, 8);
     ctx.fillStyle = C.metalArmDark;
@@ -603,13 +810,23 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(18, 16, 2, 2); // elbow joint light
     ctx.fillStyle = C.metalArmDark;
     ctx.fillRect(16, 19, 4, 2); // hand gripping the handle
+    ctx.fillStyle = C.tie;
+    ctx.fillRect(15, 10, 7, 3); // rail-tie shoulder pad
+    ctx.fillStyle = C.tieGrain;
+    ctx.fillRect(16, 11, 5, 1);
+    ctx.fillStyle = C.spike;
+    ctx.fillRect(21, 11, 1, 1);
 
-    // Head, cap and face.
+    // Head, railroad cap and face.
     ctx.fillStyle = C.skin;
     ctx.fillRect(8, 2, 10, 9);
     ctx.fillStyle = C.cap;
     ctx.fillRect(7, 0, 12, 3);
     ctx.fillRect(15, 2, 6, 2); // cap brim
+    ctx.fillStyle = C.capStripe; // pinstripes, like an old railroad cap
+    ctx.fillRect(9, 0, 1, 3);
+    ctx.fillRect(12, 0, 1, 3);
+    ctx.fillRect(15, 0, 1, 3);
     ctx.fillStyle = C.hair;
     ctx.fillRect(8, 3, 2, 3); // sideburn
     // One human eye...
@@ -628,6 +845,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(14, 9, 3, 1);
 
     ctx.restore();
+    ctx.restore();
   }
 
   Jumper.render = {
@@ -638,6 +856,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     drawPlayer: drawPlayer,
     drawJohnHenry: drawJohnHenry,
     drawRobot: drawEnemyBody,
+    drawServitor: drawServitor,
+    drawDataCenter: drawDataCenter,
     drawEntity: drawEntity,
     drawParticles: drawParticles,
   };
