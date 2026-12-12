@@ -132,7 +132,7 @@ function solve(data) {
   const level = J.level.fromJSON(data);
   const goal = level.objects.find((o) => o.type === "goal");
   const spawn = startAt ? { x: startAt[0], y: startAt[1] } : J.level.findSpawn(level);
-  const world0 = J.world.create(level);
+  const world0 = J.world.create(level, process.env.SOLVE_PHASE ? { bossPhase: +process.env.SOLVE_PHASE } : undefined); // SOLVE_PHASE: debug a later boss phase
   const hasBoss = !!world0.boss;
   if (!goal && !hasBoss) return { error: "no end marker or boss" };
   const goalBox = goal ? { x: goal.x * T + 4, y: goal.y * T, w: T - 8, h: T } : null;
@@ -153,6 +153,9 @@ function solve(data) {
     let d = dist[ty][tx];
     if (d === Infinity) d = 999;
     const b = s.world.boss;
+    // While a boss can be stomped, head for the top of the boss instead of the data center.
+    const aim = b && b.stompTarget && b.stompTarget();
+    if (aim) d = Math.hypot(s.p.x + s.p.w / 2 - aim.x, s.p.y + s.p.h - aim.y) / T;
     return -d + (b ? b.progress() * 1000 : 0);
   }
   // Two moments count as "the same spot" if the player is in the same place and the obstacles
@@ -160,6 +163,7 @@ function solve(data) {
   function keyOf(s) {
     const b = s.world.boss;
     const parts = [Math.floor(s.p.x / 16), Math.floor(s.p.y / 16), s.p.onGround ? 1 : 0, b ? Math.floor(b.progress()) + b.state + (b.phase || "") + (b.hurtTimer > 0 ? "h" : "") : ""];
+    if (b && b.stompTarget && b.stompTarget()) parts.push("b" + Math.floor(b.x / 48) + "/" + Math.floor(b.y / 48));
     for (const e of s.world.entities) {
       if (Math.abs(e.x - s.p.x) > 10 * T || Math.abs(e.y - s.p.y) > 8 * T) continue;
       if (e.type === "platform") parts.push(Math.round(e.x / 24) + "/" + Math.round(e.y / 24));
@@ -178,12 +182,38 @@ function solve(data) {
     for (const e of s.world.entities) if (e.type === "oncoming" && Math.abs(e.x - s.p.x) > 10 * T) parts.push("o" + Math.floor(e.x / 128));
     return parts.join(",");
   }
+  // Boss fights go in stages (a stomp landed, a switch pressed, a phase passed...). Once the robot has
+  // plenty of different moments at the newest stage, it forgets the moments from earlier stages:
+  // that keeps it focused on finishing the fight, and stops it running out of memory.
+  const stageCount = new Map();
+  let topStage = -Infinity;
+  const STAGE_KEEP = 300;
+  function stageOf(s) {
+    const b = s.world.boss;
+    return b ? Math.floor(b.progress()) : 0;
+  }
   function add(s, parent, macro) {
     const k = keyOf(s);
     if (cells.has(k)) return false;
-    const node = { s, parent, macro, score: progress(s), chosen: 0 };
+    const stage = stageOf(s);
+    if (stage < topStage && (stageCount.get(topStage) || 0) >= STAGE_KEEP) return false; // an old stage we've moved on from
+    const node = { s, parent, macro, score: progress(s), chosen: 0, key: k, stage };
     cells.set(k, node);
     list.push(node);
+    stageCount.set(stage, (stageCount.get(stage) || 0) + 1);
+    if (stage > topStage) topStage = stage;
+    if (stage === topStage && stageCount.get(stage) === STAGE_KEEP) {
+      const keep = [];
+      for (const n of list) {
+        if (n.stage < topStage) {
+          cells.delete(n.key);
+          n.s = null; // keep only its moves (later moments still need them to replay the route)
+        } else keep.push(n);
+      }
+      list.length = 0;
+      list.push(...keep);
+      if (!best.s) best = node;
+    }
     return true;
   }
   add({ p: p0, world: world0 }, null, []);
@@ -230,6 +260,13 @@ function solve(data) {
     if (add(s, node, used_macro) && list[list.length - 1].score > best.score) best = list[list.length - 1];
   }
   const bp = best.s.p;
+  if (process.env.SOLVE_DEBUG) {
+    const byProg = {};
+    list.forEach((n) => { const b = n.s.world.boss; const k = b ? b.progress() : 0; byProg[k] = (byProg[k] || 0) + 1; });
+    console.log("debug: best score", best.score, "cells by boss progress", JSON.stringify(byProg));
+    const deaths = {};
+    console.log("debug: best hearts", bp.hearts, "phase", best.s.world.boss && best.s.world.boss.phase, best.s.world.entities.filter((e) => e.type === "switch").map((e) => Math.floor(e.x / 32) + "," + Math.floor(e.y / 32) + ":" + e.state).join(" "));
+  }
   return { error: "not solved", bestTile: [Math.floor(bp.x / T), Math.floor(bp.y / T)], cells: list.length };
 }
 

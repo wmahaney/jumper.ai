@@ -42,7 +42,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // The two enemies.
     gpuThrower: { every: 2.4, range: 12, throwSpeed: 560, gravity: 1400, maxSpeed: 280 },
     stomper: { every: 3.0, jumpSpeed: 520, waveSpeed: 230, waveLife: 1.6 },
-    drone: { speed: 85, life: 9, bounce: 700 },
+    drone: { speed: 110, life: 9, bounce: 700, hoverHeight: 165, hoverTime: 2.6, warnTime: 0.5, diveTime: 1.0, diveSpeed: 260 },
   };
 
   // The bosses, one per world (picked by the level's theme).
@@ -231,6 +231,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     this.life = BOSS_NUMBERS.drone.life;
     this.timer = 0;
   }
+  // Drones hover high above John Henry (out of jumping reach), then every few seconds stop,
+  // flash, and dive at where he was. Dodge the dive, or bounce on them while they're low.
   Drone.prototype.update = function (dt, world) {
     var c = BOSS_NUMBERS.drone;
     if (this.state === "popped") {
@@ -244,16 +246,47 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.state = "gone";
       return;
     }
+    this.mode = this.mode || "hover";
+    this.modeTimer = (this.modeTimer === undefined ? c.hoverTime * 0.6 : this.modeTimer) - dt;
     var target = playerCenter(world);
-    if (target) {
-      // Head for a spot a little above John Henry.
-      var dx = target.x - (this.x + this.w / 2),
-        dy = target.y - 40 - (this.y + this.h / 2);
-      var wantX = Math.max(-c.speed, Math.min(c.speed, dx * 2)),
-        wantY = Math.max(-c.speed, Math.min(c.speed, dy * 2));
-      var k = Math.min(1, 2.5 * dt);
-      this.vx += (wantX - this.vx) * k;
-      this.vy += (wantY - this.vy) * k;
+    var cx = this.x + this.w / 2,
+      cy = this.y + this.h / 2;
+    var wantX = 0,
+      wantY = 0,
+      speed = c.speed;
+    if (this.mode === "hover") {
+      if (target) {
+        wantX = target.x - cx;
+        wantY = target.y - c.hoverHeight - cy;
+      }
+      if (this.modeTimer <= 0 && target) {
+        this.mode = "warn";
+        this.modeTimer = c.warnTime;
+        this.diveX = target.x;
+        this.diveY = target.y;
+      }
+    } else if (this.mode === "warn") {
+      this.vx *= 0.8;
+      this.vy *= 0.8;
+      if (this.modeTimer <= 0) {
+        this.mode = "dive";
+        this.modeTimer = c.diveTime;
+      }
+    } else if (this.mode === "dive") {
+      wantX = this.diveX - cx;
+      wantY = this.diveY - cy;
+      speed = c.diveSpeed;
+      if (this.modeTimer <= 0 || Math.abs(wantX) + Math.abs(wantY) < 8) {
+        this.mode = "hover";
+        this.modeTimer = c.hoverTime;
+      }
+    }
+    if (this.mode !== "warn") {
+      var len = Math.max(1, Math.hypot(wantX, wantY));
+      var sp = Math.min(speed, len * 3);
+      var k = Math.min(1, 4 * dt);
+      this.vx += ((wantX / len) * sp - this.vx) * k;
+      this.vy += ((wantY / len) * sp - this.vy) * k;
     }
     this.x += this.vx * dt;
     this.y += this.vy * dt;
@@ -526,6 +559,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       canBeStomped: function (p) {
         return this.state === "idle" && overlaps(p, this);
       },
+      // Where to land to hurt him (used by the level-solving robot).
+      stompTarget: function () {
+        return this.state !== "broken" ? { x: this.x + this.w / 2, y: this.y } : null;
+      },
       onStomp: function (world, p) {
         var c = BOSS_NUMBERS.ceo;
         this.hp--;
@@ -746,6 +783,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       canBeStomped: function (p) {
         return this.state === "empty" && overlaps(p, this);
       },
+      stompTarget: function () {
+        return this.state === "empty" ? { x: this.x + this.w / 2, y: this.y } : null;
+      },
       onStomp: function (world) {
         this.beaten(world);
         return 420;
@@ -852,6 +892,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           this.hopTimer = c.hopEvery;
           this.vy = -c.hopSpeed;
         }
+      },
+      stompTarget: function () {
+        return this.phase === 2 && this.state !== "broken" ? { x: this.x + this.w / 2, y: this.y } : null;
       },
       canBeStomped: function (p) {
         return this.phase === 2 && this.hurtTimer === 0 && this.state !== "broken" && overlaps(p, this);
@@ -1008,6 +1051,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       },
       canBeStomped: function (p) {
         return this.phase === 3 && this.hurtTimer === 0 && this.state !== "broken" && overlaps(p, this);
+      },
+      // Where to land to hurt it right now (or null): used by the level-solving robot.
+      stompTarget: function () {
+        return this.phase === 3 && this.state !== "broken" ? { x: this.x + this.w / 2, y: this.y } : null;
       },
       onStomp: function (world) {
         this.hp--;

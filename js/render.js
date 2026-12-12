@@ -2131,6 +2131,13 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       if (e.state === "alive") drawShot(ctx, e, view, time);
     } else if (e.type === "drone") {
       if (e.state !== "gone") drawDrone(ctx, e.x - vx, e.y - vy, e.w, e.h, time, e.state === "popped");
+      if (e.state === "alive" && e.mode === "warn" && Math.floor(time * 16) % 2) {
+        // about to dive: it flashes
+        ctx.strokeStyle = "#ff1744";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(e.x - vx - 3, e.y - vy - 3, e.w + 6, e.h + 6);
+        ctx.lineWidth = 1;
+      }
     } else if (e.type === "tentacle") {
       if (e.state !== "gone") drawTentacle(ctx, e, view, time);
     } else if (e.type === "train") {
