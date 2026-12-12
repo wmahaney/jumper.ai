@@ -22,6 +22,8 @@ Jumper.tiles = {
     "<": { name: "Spikes (left)", hazard: "spikeLeft" }, // stick out of a wall, pointing left
     ">": { name: "Spikes (right)", hazard: "spikeRight" }, // stick out of a wall, pointing right
     F: { name: "Fire", hazard: "fire" }, // a pool of fire: fall in and you're toast
+    L: { name: "Lava", hazard: "lava" }, // molten metal: falling in kills you outright, hearts or not
+    W: { name: "Polluted water", hazard: "sludge" }, // brown, oily runoff from the logging camps: it hurts
   },
 
   // Look up a tile type by its character. Unknown characters count as empty.
@@ -50,19 +52,36 @@ Jumper.objectTypes = {
   crusher: { name: "Crusher", obstacle: true, w: 2, h: 2 }, // drops when you walk underneath
   enemy: { name: "Sweeper bot", obstacle: true }, // rolls back and forth; jump on it to defeat it
   servitor: { name: "Servitor", obstacle: true }, // stomp to stun it, then kick it into other robots
+  gputhrower: { name: "GPU thrower", obstacle: true }, // lobs graphics cards at you in an arc; stomp it
+  stomper: { name: "Stomper", obstacle: true }, // jumps and slams down, sending shockwaves along the floor; stomp it
+  buzzbit: { name: "Buzz bit", obstacle: true, hasPath: true }, // a drone with a saw blade, flies along its path; stomp the drone on top
+  fallingtree: { name: "Falling tree", obstacle: true, hasDir: true }, // topples left or right when you get close; then it's a log
+  gear: { name: "Gear", obstacle: true, hasPath: true, w: 2, h: 2 }, // a huge spinning cog: touching it kills outright. Can move along a path
+  lightsout: { name: "Lights out", obstacle: true }, // past this column the lights go out (only a little light around John Henry)
+  lightson: { name: "Lights on", obstacle: true }, // past this column the lights come back on
   boss: { name: "Boss", obstacle: true, w: 2, h: 2 }, // the world's boss: which one depends on the level's theme
+  switch: { name: "Switch", obstacle: true }, // step on it to turn it on (The Network's boss fight)
+  train: { name: "Oncoming train", obstacle: true }, // when you reach it, a train comes down this track from the right: get up high!
 };
 
 // The look of a level: its background and block colours (drawn in render.js).
 // Each world of the main game has its own theme; the boss in a level also depends on it (world.js).
-Jumper.THEMES = ["classic", "desert", "canyon", "jungle", "factory", "machine"];
+Jumper.THEMES = ["classic", "desert", "desertwork", "desertbusy", "canyonday", "canyon", "jungle", "junglecut", "junglecleared", "factory", "forge", "machine", "machinedeep", "machinecore"];
 Jumper.THEME_NAMES = {
   classic: "Classic (blue sky)",
-  desert: "World 1: Desert rail line",
+  desert: "World 1: Desert rail yard",
+  desertwork: "World 1: Desert (railroad being built)",
+  desertbusy: "World 1: Desert (busy building site)",
+  canyonday: "World 2: Canyon by day",
   canyon: "World 2: Canyon at night",
   jungle: "World 3: Jungle",
+  junglecut: "World 3: Jungle (logging)",
+  junglecleared: "World 3: Jungle (cleared)",
   factory: "World 4: Factory",
+  forge: "World 4: Forge (lava)",
   machine: "World 5: Machine world",
+  machinedeep: "World 5: Machine world (deeper)",
+  machinecore: "World 5: Machine core",
 };
 
 Jumper.DIRECTIONS = ["up", "right", "down", "left"];

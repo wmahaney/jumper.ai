@@ -8,7 +8,7 @@ Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
   "name": "1-2: Dust Devil Flats",
-  "theme": "desert",
+  "theme": "desertwork",
   "train": false,
   "width": 160,
   "height": 17,

@@ -1,5 +1,5 @@
 // 4-1: Smelter Floor
-// Molten metal pools, flame jets and moving platforms across the smelter.
+// Molten metal pools, flame jets, moving platforms and giant gears across the smelter. Don't touch the gears: one touch and you're done.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -41,19 +41,19 @@ Jumper.registerLevel({
     {"type":"platform","x":56,"y":13,"toX":56,"toY":13},
     {"type":"checkpoint","x":63,"y":14},
     {"type":"servitor","x":68,"y":14},
-    {"type":"enemy","x":71,"y":14},
-    {"type":"enemy","x":73,"y":14},
+    {"type":"gputhrower","x":73,"y":14},
+    {"type":"gear","x":66,"y":14,"toX":70,"toY":14},
     {"type":"platform","x":77,"y":13,"toX":84,"toY":10},
     {"type":"firebar","x":92,"y":7},
     {"type":"platform","x":94,"y":10,"toX":97,"toY":13},
     {"type":"checkpoint","x":103,"y":14},
+    {"type":"gear","x":105,"y":14},
     {"type":"flamejet","x":108,"y":14,"dir":"up"},
     {"type":"flamejet","x":110,"y":14,"dir":"up"},
     {"type":"flamejet","x":112,"y":14,"dir":"up"},
     {"type":"flamejet","x":116,"y":10,"dir":"down"},
     {"type":"servitor","x":130,"y":14},
-    {"type":"enemy","x":134,"y":14},
-    {"type":"enemy","x":137,"y":14},
+    {"type":"stomper","x":135,"y":14},
     {"type":"checkpoint","x":127,"y":14},
     {"type":"crumble","x":143,"y":13},
     {"type":"crumble","x":144,"y":13},
@@ -67,6 +67,7 @@ Jumper.registerLevel({
     {"type":"firebar","x":160,"y":8},
     {"type":"platform","x":164,"y":12,"toX":167,"toY":14},
     {"type":"enemy","x":176,"y":14},
+    {"type":"gear","x":179,"y":14,"toX":186,"toY":14},
     {"type":"goal","x":190,"y":14},
     {"type":"datacenter","x":194,"y":11}
   ]

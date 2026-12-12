@@ -1,5 +1,5 @@
-// 2-2: The Long Trestle
-// A rickety railroad bridge over a bottomless canyon: narrow beams, crumbling ties and moving platforms.
+// Bonus: The Long Trestle
+// A bonus level (not part of the main game): a rickety railroad bridge over a bottomless canyon: narrow beams, crumbling ties and moving platforms.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -7,7 +7,7 @@
 Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
-  "name": "2-2: The Long Trestle",
+  "name": "Bonus: The Long Trestle",
   "theme": "canyon",
   "train": false,
   "width": 190,

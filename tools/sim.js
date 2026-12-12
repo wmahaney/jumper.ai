@@ -7,7 +7,7 @@ const ROOT = path.join(__dirname, "..");
 
 // Load the game code and every built-in level listed in index.html, in the same order as the browser.
 function loadGame() {
-  for (const f of ["config.js", "tiles.js", "level.js", "physics.js", "world.js", "save.js"]) {
+  for (const f of ["config.js", "tiles.js", "level.js", "physics.js", "world.js", "bosses.js", "save.js"]) {
     require(path.join(ROOT, "js", f));
   }
   const J = globalThis.Jumper;
@@ -61,7 +61,8 @@ function replay(J, data, inputs) {
   for (let i = 0; i < inputs.length; i++) {
     const m = inputs[i];
     const input = { left: !!(m & 1), right: !!(m & 2), jump: !!(m & 4), down: !!(m & 8) };
-    if (world.playStep(p, input, J.config.FIXED_STEP) === "die") return { won: false, reason: "died at frame " + i + ", tile " + Math.floor(p.x / T) + "," + Math.floor(p.y / T) };
+    const r = world.playStep(p, input, J.config.FIXED_STEP);
+    if (r) return { won: false, reason: (r === "hit" ? "got hit" : "died") + " at frame " + i + ", tile " + Math.floor(p.x / T) + "," + Math.floor(p.y / T) };
     if ((goalBox && J.physics.overlaps(p, goalBox)) || world.bossDefeated) return { won: true, frames: i + 1 };
   }
   return { won: false, reason: "ran out of moves at tile " + Math.floor(p.x / T) + "," + Math.floor(p.y / T) };

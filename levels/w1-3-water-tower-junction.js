@@ -8,7 +8,7 @@ Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
   "name": "1-3: Water Tower Junction",
-  "theme": "desert",
+  "theme": "desertbusy",
   "train": false,
   "width": 170,
   "height": 17,

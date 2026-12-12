@@ -20,12 +20,12 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       levels: ["1-1: The Rail Yard", "1-2: Dust Devil Flats", "1-3: Water Tower Junction", "1-4: Boss - The Tech CEO"],
     },
     {
-      name: "World 2: Canyon by Night",
-      levels: ["2-1: Red Rock Pass", "2-2: The Long Trestle", "2-3: The Midnight Express", "2-4: Boss - The Machine"],
+      name: "World 2: The Canyon Line",
+      levels: ["2-1: Down the Line", "2-2: The Noon Freight", "2-3: The Midnight Express", "2-4: Boss - The Machine"],
     },
     {
       name: "World 3: The Jungle",
-      levels: ["3-1: Overgrown Line", "3-2: The Canopy Climb", "3-3: Rusted Temple", "3-4: Boss - The Clear-Cutter"],
+      levels: ["3-1: Overgrown Line", "3-2: Timber Road", "3-3: Rusted Temple", "3-4: Boss - The Clear-Cutter"],
     },
     {
       name: "World 4: The Factory",
@@ -42,7 +42,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   });
 
   // Levels that were renamed: old saves that finished them still count them as finished.
-  var RENAMED = { "Level 1: The Rail Yard": "1-1: The Rail Yard" };
+  var RENAMED = { "Level 1: The Rail Yard": "1-1: The Rail Yard", "3-2: The Canopy Climb": "3-2: Timber Road" };
 
   function readAll() {
     try {

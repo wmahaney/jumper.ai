@@ -1,4 +1,4 @@
-// 3-2: The Canopy Climb
+// Bonus: The Canopy Climb
 // Straight up a giant jungle tree: branches, a rising platform and crumbling twigs. Don't look down.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
@@ -7,7 +7,7 @@
 Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
-  "name": "3-2: The Canopy Climb",
+  "name": "Bonus: The Canopy Climb",
   "theme": "jungle",
   "train": false,
   "width": 40,

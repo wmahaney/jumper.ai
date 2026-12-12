@@ -36,24 +36,41 @@ That's it. There is nothing to install and no build step. Any modern browser wor
 The main game has **five worlds**, each with **three levels and a boss**. They get harder as you go,
 and each world has its own background and block colours. Later worlds get more and more industrial.
 
-| World | Look | Levels | What's new |
+Each world tells a little story through its backgrounds as you go.
+
+| World | Levels | The story you see | What's new |
 | --- | --- | --- | --- |
-| 1: The Desert Line | Desert sunset and railroad | 1-1 The Rail Yard, 1-2 Dust Devil Flats, 1-3 Water Tower Junction, 1-4 Boss: The Tech CEO | The basics: gaps, robots, first spikes, crumbling bridges, a first moving platform |
-| 2: Canyon by Night | Red rock under the moon, a trestle bridge | 2-1 Red Rock Pass, 2-2 The Long Trestle, 2-3 The Midnight Express, 2-4 Boss: The Machine | Cliffs, narrow bridges over a bottomless canyon, and a level on top of a speeding train |
-| 3: The Jungle | Vines, mossy ruins, rusty pylons | 3-1 Overgrown Line, 3-2 The Canopy Climb, 3-3 Rusted Temple, 3-4 Boss: The Clear-Cutter | Bounce pads, a tall climbing level, spikes on every wall |
-| 4: The Factory | Smokestacks, girders, molten metal | 4-1 Smelter Floor, 4-2 Assembly Line, 4-3 Furnace Core, 4-4 Boss: The Machine King | Fire floors, rows of crushers, oil slicks, moving platforms over fire |
-| 5: Machine Paradise | The AI's gleaming white-and-cyan city | 5-1 Chrome Gardens, 5-2 The Server Spires, 5-3 Paradise Gate, 5-4 Boss: The Network | Slippery chrome, a tall tower over spikes, and every trap at once |
+| 1: The Desert Line | 1-1 The Rail Yard, 1-2 Dust Devil Flats, 1-3 Water Tower Junction, 1-4 Boss: The Tech CEO | 1-1 is a quiet old rail yard; in 1-2 robot crews are building a new railroad in the distance; in 1-3 there are cranes, a track-laying engine and crews everywhere | The basics: gaps, robots, first spikes, crumbling bridges, a first moving platform |
+| 2: The Canyon Line | 2-1 Down the Line, 2-2 The Noon Freight, 2-3 The Midnight Express, 2-4 Boss: The Machine | Red rock canyon by day, then at night | 2-1: walk the tracks and climb onto platforms when a train comes (the horn warns you). 2-2 and 2-3: ride on top of a moving train, by day and by night. Fall between the cars and the wheels get you |
+| 3: The Jungle | 3-1 Overgrown Line, 3-2 Timber Road, 3-3 Rusted Temple, 3-4 Boss: The Clear-Cutter | 3-1 is a lush jungle with flowers and butterflies; in 3-2 the loggers arrive (stumps, smoke, pylons); 3-3 is clear-cut: stumps, log piles, smog and a brown, polluted river. The robots here dress as lumberjacks | Falling trees ("TIMBER!"), buzz bits, polluted water |
+| 4: The Factory | 4-1 Smelter Floor, 4-2 Assembly Line, 4-3 Furnace Core, 4-4 Boss: The Machine King | Smokestacks and girders; 4-3 is a forge with crucibles pouring molten metal | 4-1: giant gears that kill in one touch. 4-2: halfway through, the power fails and the lights go out. 4-3: a floor of lava (falling in kills you outright) |
+| 5: Inside the Machine | 5-1 Chrome Gardens, 5-2 The Server Spires, 5-3 Paradise Gate, 5-4 Boss: The Network | Dark. Behind the AI's gleaming front, people sleep in glowing tanks, wired up to power the robots' cores. Each tank is labelled with the job the AI took and the year: artists and musicians first (5-1), then engineers, mathematicians and doctors (5-2), then everyone (5-3), and one tank smashed open from the inside: STEEL DRIVER, ESCAPED | Slippery chrome, a tall tower over spikes, and every trap at once |
 
 Every level ends at an **End marker** and a data center for John Henry to smash.
 In a boss level, the boss guards the data center: beat it and John Henry smashes the data center.
 
-**Bosses** are placeholders for now and all share one pattern: the boss patrols toward you
-(from World 2 on it also fires bolts along the floor: jump over them), stops and shakes, then
-charges across the arena. When it rams the wall it gets dizzy: **jump on its head**. Each stomp takes
-one bar off its health bar, and it flashes for a moment after each hit. Touching it any other way kills you.
-Bosses get tougher each world (more health, faster charges, more bolts). The numbers are in `BOSSES`
-in [`js/world.js`](js/world.js), and the drawing is `drawBoss` in [`js/render.js`](js/render.js),
-so each boss can be given its own look and moves later.
+#### Hearts
+
+John Henry has **2 hearts**. Getting hit by a robot, spikes, fire, a shot and so on takes one heart
+(he flashes for a moment and can't be hit again until he stops); the **second hit kills him**.
+Nothing refills hearts during a life, but dying refills them. Some things kill outright, hearts or not:
+falling out of the level, getting squashed, lava, giant gears, an oncoming train, and falling off a moving train.
+
+#### Bosses
+
+Each boss fight starts with a **title card** naming the boss (press Enter or Space to skip it). It only plays
+the first time you start that fight, not after you die.
+
+| Boss | How the fight works |
+| --- | --- |
+| 1-4 The Tech CEO | Stands still on his pedestal while sweeper bots walk out and he launches drones. Stomp him 3 times. Each stomp makes him put up a shield, throws you back and fires a burst of drones. You can bounce off the drones |
+| 2-4 The Machine | The steam drill from the John Henry legend. An endurance fight: the screen scrolls by itself, The Machine lays track over the gaps ahead of it and drops traps behind it (spikes, then steam vents, then hot rivets). Keep up until it breaks down at the data center |
+| 3-4 The Clear-Cutter | Drives around the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower. It can't be hurt until its fuel runs out (40 seconds): then stomp it |
+| 4-4 The Machine King | Phase 1: minions drop in while missiles fly fast from right to left (jump the low ones, stay down for the high ones). Wreck 8 minions and phase 2 starts: he runs and hops around the arena. Stomp him 3 times. Phase 2 is kept if you die |
+| 5-4 The Network | A tall tower. Phase 1: climb it while tentacles strike from the walls and drones chase you. Phase 2: step on all 4 switches. Phase 3: its core comes down and fires rings of energy orbs (with a gap to slip through) along with tentacles and drones. Stomp the core 3 times |
+
+The numbers for each fight are in `BOSS_NUMBERS` in [`js/bosses.js`](js/bosses.js), and each boss's drawing
+is in [`js/render.js`](js/render.js) (`drawTechCeo`, `drawSteamDrill`, ...), so they're easy to tune or redraw.
 
 **Choose level** on the title menu (or the **Level** menu at the top of the page) lets you play any level
 for free (not saved). Pick a world, then a level. Under **Extras and test levels** you'll also find:
@@ -61,7 +78,8 @@ for free (not saved). Pick a world, then a level. Under **Extras and test levels
 - **Flat test level**: an empty, flat floor for trying out the physics.
 - **Block sampler**: one of every basic block type.
 - **Hazard course**: every hazard and obstacle in a row, with checkpoints along the way.
-- **Bonus: Midnight Mine**: an extra canyon level in an old mine, full of crushers and fire bars.
+- **Bonus levels**: Midnight Mine (an old mine full of crushers and fire bars), Red Rock Pass and The Long Trestle
+  (the first versions of World 2), and The Canopy Climb (straight up a giant jungle tree).
 
 ### Save files
 
@@ -78,7 +96,7 @@ and smashes it. In the main game, press **Enter** to go on to the next level.
 
 ### Dying
 
-There are no lives. When you die, you burst into pieces and reappear at the last checkpoint
+There are no lives (but see **Hearts** above). When you die, you burst into pieces and reappear at the last checkpoint
 you touched (or the start). The **Deaths** counter at the top counts every death, and your
 total is shown when you finish the level. Obstacles and enemies reset each time you reappear.
 
@@ -111,7 +129,9 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Bounce pad | Solid. Land on it to be launched high into the air |
 | One-way platform | Jump up through it from below, land on top, hold ↓ to drop down |
 | Spikes (up, down, left, right) | Deadly on their pointy side. Up spikes sit on floors, down spikes hang from ceilings, left/right spikes stick out of walls |
-| Fire | A pool of fire. Fall in and you die |
+| Fire | A pool of fire. Touching it costs a heart |
+| Lava | Molten metal. Falling in kills you outright, hearts or not |
+| Polluted water | Brown, oily runoff. Touching it costs a heart |
 
 | Object | What it does |
 | --- | --- |
@@ -130,6 +150,14 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Crumbling block | Solid until you stand on it. It shakes, falls away, and comes back a few seconds later |
 | Crusher | A heavy 2x2 block. When you walk underneath, it shakes, slams down, waits, and slowly rises |
 | Sweeper bot | A little robot with a spinning brush. Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
+| GPU thrower | A robot that lobs graphics cards at you in an arc when you're in range. Stomp it |
+| Stomper | A heavy robot that jumps and slams down, sending a shockwave along the floor both ways: jump over the waves. Stomp it |
+| Buzz bit | A small drone with a spinning saw blade underneath. Flies back and forth along a path (drag it out like a moving platform's). The blade hurts; land on the drone on top to knock it down |
+| Falling tree | A half-cut tree. When you get close it shakes ("TIMBER!") and topples over in its direction (press **R** to choose left or right). Getting hit costs a heart. Once it's down it's a log you can stand on |
+| Gear | A huge 2x2 spinning cog. One touch kills you, hearts or not. Give it a path and it rolls back and forth |
+| Lights out / Lights on | Invisible markers. Past a Lights out, the lights flicker and go out: you only see a small circle around John Henry (robots' eyes and fire still glow). Past a Lights on, they come back |
+| Oncoming train | Put it on a track. When you reach it a horn sounds and a train roars in from the right: get up onto a platform before it arrives. Getting hit kills you outright |
+| Switch | Step on it to turn it on (used in The Network's fight) |
 | Servitor | A taller robot. Jump on it to stun it (it folds into a cube). Touch the cube to kick it: it slides along, wrecking every robot it hits. A sliding servitor can hurt you too, so jump on it to stop it. Leave it alone and it reboots after 4 seconds |
 
 Getting squashed between a crusher (or a moving block) and a wall also kills you.
@@ -154,14 +182,15 @@ The left and right edges of the level are invisible walls.
 | `js/tiles.js` | The list of block and object types and what each one does |
 | `js/level.js` | Loading, checking and saving level files |
 | `js/physics.js` | The physics engine: movement, gravity, jumping, and collision with blocks |
-| `js/render.js` | All drawing, including John Henry (`drawJohnHenry`) and the robots (`drawEnemyBody`). Swap the placeholder shapes for real art here |
+| `js/render.js` | All drawing, including John Henry (`drawJohnHenry`), the robots (`drawEnemyBody`, and `drawLumberBot` for World 3), the bosses and every world's background (`THEME_STYLES`). Swap the placeholder shapes for real art here |
 | `js/title.js` | The title menu, save file menu and story screen |
 | `js/save.js` | The three save files, and the five worlds and their levels in order (`WORLDS`) |
 | `js/input.js` | Keyboard controls |
-| `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top |
+| `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top. Also hearts and the shared "one step of play" (`playStep`) |
+| `js/bosses.js` | The five boss fights, plus the newer enemies and obstacles: drones, GPU throwers, stompers, buzz bits, falling trees, gears, lights out, switches and oncoming trains. The numbers are in `BOSS_NUMBERS` and friends at the top |
 | `js/game.js` | The game loop, camera, coins, checkpoints, goal, and death and respawn |
 | `js/editor.js` | The level editor |
-| `levels/` | Built-in levels. The main game's are named after their world, e.g. `w2-3-midnight-mine.js` |
+| `levels/` | Built-in levels. The main game's are named after their world, e.g. `w2-3-midnight-express.js` |
 | `tests/` | Automated checks for the physics engine, the bosses, and that every level can be beaten |
 | `tools/` | The level-solving robot (`solve-levels.js`, see below) |
 

@@ -1,5 +1,5 @@
 // 4-4: Boss - The Machine King
-// The Machine King: rules the factory. Even faster, bolts every couple of seconds. 4 hits.
+// The Machine King: his minions drop in while missiles fly from the right (jump the low ones, stay down for the high ones). Wreck 8 minions and he comes down off his throne: stomp him 3 times as he runs around.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -22,10 +22,10 @@ Jumper.registerLevel({
     "..............................................................##",
     "..............................................................##",
     "..............................................................##",
-    "...........................................------.............##",
+    ".......................................-----..................##",
     "##############################................................##",
-    "##############################...---...................---....##",
     "##############################................................##",
+    "##############################...-----........-----...........##",
     "##############################................................##",
     "##############################................................##",
     "################################################################",
@@ -33,11 +33,11 @@ Jumper.registerLevel({
   ],
   "objects": [
     {"type":"spawn","x":2,"y":9},
+    {"type":"checkpoint","x":27,"y":9},
     {"type":"flamejet","x":9,"y":9,"dir":"up"},
     {"type":"firebar","x":16,"y":6},
     {"type":"servitor","x":22,"y":9},
-    {"type":"checkpoint","x":27,"y":9},
-    {"type":"boss","x":52,"y":13},
-    {"type":"datacenter","x":57,"y":11}
+    {"type":"boss","x":56,"y":13},
+    {"type":"datacenter","x":52,"y":11}
   ]
 });

@@ -1,5 +1,5 @@
 // 3-3: Rusted Temple
-// An ancient temple the machines have taken over: spikes on every wall, crushers and crumbling floors.
+// The jungle is gone: an old temple stands in a clear-cut wasteland of stumps, smog and brown, polluted water. Spikes, crushers and crumbling floors.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -8,7 +8,7 @@ Jumper.registerLevel({
   "format": "jumper-level",
   "version": 1,
   "name": "3-3: Rusted Temple",
-  "theme": "jungle",
+  "theme": "junglecleared",
   "train": false,
   "width": 210,
   "height": 17,
@@ -28,8 +28,8 @@ Jumper.registerLevel({
     ".....................................<BB....................................................BBBB.........................<BB>.....vv..............................................................................",
     ".....................................<BB....................................................BBBB.........................<BB>.....................................................................................",
     "......................................BB....................................................BBBB..........................BB......................................................................................",
-    "################################^^^^############........############################################.....##############################......##############################....###################################",
-    "################################################........############################################FFFFF##############################......##############################FFFF###################################"
+    "#########...####################^^^^############........############################################.....##############################......##############################....###################################",
+    "#########WWW####################################........############################################WWWWW##############################......##############################WWWW###################################"
   ],
   "objects": [
     {"type":"spawn","x":3,"y":14},
@@ -47,14 +47,13 @@ Jumper.registerLevel({
     {"type":"crumble","x":55,"y":15},
     {"type":"servitor","x":60,"y":14},
     {"type":"enemy","x":64,"y":14},
-    {"type":"enemy","x":67,"y":14},
     {"type":"enemy","x":70,"y":14},
     {"type":"crusher","x":75,"y":7},
     {"type":"crusher","x":79,"y":7},
     {"type":"crusher","x":83,"y":7},
     {"type":"checkpoint","x":88,"y":14},
     {"type":"firebar","x":110,"y":10},
-    {"type":"enemy","x":114,"y":14},
+    {"type":"stomper","x":114,"y":14},
     {"type":"checkpoint","x":118,"y":14},
     {"type":"crumble","x":135,"y":15},
     {"type":"crumble","x":136,"y":15},
@@ -64,6 +63,7 @@ Jumper.registerLevel({
     {"type":"crumble","x":140,"y":15},
     {"type":"flamejet","x":144,"y":14,"dir":"up"},
     {"type":"flamejet","x":149,"y":14,"dir":"up"},
+    {"type":"buzzbit","x":155,"y":13,"toX":162,"toY":13},
     {"type":"checkpoint","x":153,"y":14},
     {"type":"crusher","x":158,"y":7},
     {"type":"servitor","x":163,"y":14},

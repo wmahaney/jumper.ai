@@ -52,6 +52,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       jumpHeld: false,
       jumpCutAvailable: false,
       dead: false,
+      hearts: Jumper.config.player.hearts,
+      hurtTimer: 0, // flashing after a hit: can't be hurt
     };
   }
 
@@ -180,6 +182,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       case "spikeRight":
         return { x: x, y: y + 4, w: T / 2, h: T - 8 };
       case "fire":
+      case "sludge":
+      case "lava":
         return { x: x + 3, y: y + 8, w: T - 6, h: T - 8 };
     }
     return null;
@@ -193,7 +197,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       for (var tx = cols.first; tx <= cols.last; tx++) {
         var kind = Jumper.tiles.get(Jumper.level.getTile(level, tx, ty)).hazard;
         if (!kind) continue;
-        if (overlaps(p, hazardBox(kind, tx, ty))) return true;
+        if (overlaps(p, hazardBox(kind, tx, ty))) return kind;
       }
     }
     return false;
@@ -288,10 +292,20 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     }
 
     // --- Dangers ------------------------------------------------------------
-    var fellOut = p.y > level.height * Jumper.config.TILE_SIZE + 64;
-    if (fellOut || touchingHazard(p, level) || isSquashed(p, level, solids)) {
+    // "fatal" = dies no matter how many hearts are left (falling out, getting squashed, train wheels).
+    var T = Jumper.config.TILE_SIZE;
+    var fellOut = p.y > level.height * T + 64;
+    var underTrain = level.train && p.y + p.h > (level.height - 1) * T + 4; // fell off the train: crushed by the wheels
+    if (fellOut || underTrain || isSquashed(p, level, solids)) {
       p.dead = true;
-      events.push("die");
+      events.push("die", "fatal");
+    } else {
+      var hazard = touchingHazard(p, level);
+      if (hazard) {
+        p.dead = true;
+        events.push("die");
+        if (hazard === "lava") events.push("fatal"); // lava: no second chances
+      }
     }
     return events;
   }
@@ -306,5 +320,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     approach: approach,
     hazardBox: hazardBox,
     isSolidTile: isSolidTile,
+    isSquashed: isSquashed,
   };
 })();

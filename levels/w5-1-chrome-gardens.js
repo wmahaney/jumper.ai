@@ -1,5 +1,5 @@
 // 5-1: Chrome Gardens
-// The AI's perfect garden: slippery chrome floors, bounce pads and fire bars among the hedges.
+// Behind the AI's gleaming gardens are the tanks: people asleep, wired up to power the machines. Slippery chrome floors, bounce pads and fire bars.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -47,8 +47,7 @@ Jumper.registerLevel({
     {"type":"checkpoint","x":95,"y":15},
     {"type":"servitor","x":102,"y":15},
     {"type":"enemy","x":106,"y":15},
-    {"type":"enemy","x":109,"y":15},
-    {"type":"enemy","x":112,"y":15},
+    {"type":"gputhrower","x":112,"y":15},
     {"type":"firebar","x":135,"y":12},
     {"type":"firebar","x":143,"y":12},
     {"type":"checkpoint","x":132,"y":15},
@@ -56,7 +55,7 @@ Jumper.registerLevel({
     {"type":"flamejet","x":165,"y":15,"dir":"up"},
     {"type":"platform","x":182,"y":9,"toX":182,"toY":13},
     {"type":"checkpoint","x":193,"y":15},
-    {"type":"enemy","x":198,"y":15},
+    {"type":"stomper","x":198,"y":15},
     {"type":"goal","x":204,"y":15},
     {"type":"datacenter","x":208,"y":12}
   ]
