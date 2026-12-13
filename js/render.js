@@ -3562,8 +3562,18 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(10, 5 + bob, 2, 3);
     ctx.fillStyle = "#1b1b1b";
     ctx.fillRect(11, 6 + bob, 1, 2);
+    // The robot eye: a steel plate over that side of his face with a thin glowing slit of a lens,
+    // level with the human eye.
+    ctx.fillStyle = "#37474f";
+    ctx.fillRect(13, 4 + bob, 5, 5);
+    ctx.fillStyle = C.metalArmDark;
+    ctx.fillRect(13, 8 + bob, 5, 1); // the plate's lower edge catching the light
+    ctx.fillStyle = "#1b1b1b";
+    ctx.fillRect(14, 6 + bob, 4, 2); // the dark socket
     ctx.fillStyle = C.eyeGlow;
-    ctx.fillRect(14, 5 + bob, 3, 3); // the robot eye
+    ctx.fillRect(14, 6 + bob, 4, 1); // the lens: a narrow red slit
+    ctx.fillStyle = "#ffe0e0";
+    ctx.fillRect(16, 6 + bob, 1, 1); // its bright centre
 
     // ---- Steel arm (and the hammer, when he's swinging it) ----
     if (swinging) {
