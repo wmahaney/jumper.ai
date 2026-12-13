@@ -40,11 +40,13 @@ Jumper.tiles = {
 // What obstacles DO in the game is in world.js.
 Jumper.objectTypes = {
   spawn: { name: "Player start", unique: true }, // only one per level
-  coin: { name: "Coin" },
-  checkpoint: { name: "Checkpoint" },
+  coin: { name: "Rail spike" }, // the collectible. Lay them as a trail to show the player the way
+  checkpoint: { name: "Halfway marker" }, // die after touching it and you restart here. One per level
   goal: { name: "End marker" }, // touch it to finish the level (and smash the data center, if there is one)
   datacenter: { name: "Data center", w: 3, h: 4 }, // the AI's data center: John Henry smashes it at the end
 
+  mainframe: { name: "Mainframe (boss levels)", w: 5, h: 7 }, // the bigger target John Henry smashes after beating a boss
+  pod: { name: "Steel Driver's pod", w: 2, h: 3 }, // scenery: the broken tank John Henry escaped from
   flamejet: { name: "Flame jet", obstacle: true, hasDir: true }, // shoots fire on a timer
   firebar: { name: "Fire bar", obstacle: true }, // a line of fireballs spinning around a block
   platform: { name: "Moving platform", obstacle: true, hasPath: true, w: 3 }, // rides back and forth
@@ -57,6 +59,11 @@ Jumper.objectTypes = {
   hammerthrower: { name: "Hammer chucker", obstacle: true }, // lobs hammers high in an arc at where you stand; stomp it
   stomper: { name: "Stomper", obstacle: true }, // jumps and slams down, sending shockwaves along the floor; stomp it
   buzzbit: { name: "Buzz bit", obstacle: true, hasPath: true }, // a drone with a saw blade, flies along its path; stomp the drone on top
+  skydrone: { name: "Drone", obstacle: true }, // hovers over you, then dives. Bounce on it for a big jump
+  lavafish: { name: "Lava fish", obstacle: true }, // put it on a lava block: it leaps straight up every few seconds
+  hopper: { name: "Hopper", obstacle: true }, // springs toward you in hops; stomp it
+  rambot: { name: "Ram bot", obstacle: true }, // charges when it sees you; jump it or stomp it
+  turret: { name: "Turret", obstacle: true, hasDir: true }, // fires bolts the way it points; glows before each shot
   fallingtree: { name: "Falling tree", obstacle: true, hasDir: true }, // topples left or right when you get close; then it's a log
   gear: { name: "Gear", obstacle: true, hasPath: true, w: 2, h: 2 }, // a huge spinning cog: touching it kills outright. Can move along a path
   lightsout: { name: "Lights out", obstacle: true }, // past this column the lights go out (only a little light around John Henry)
@@ -68,7 +75,7 @@ Jumper.objectTypes = {
 
 // The look of a level: its background and block colours (drawn in render.js).
 // Each world of the main game has its own theme; the boss in a level also depends on it (world.js).
-Jumper.THEMES = ["classic", "desert", "desertwork", "desertbusy", "canyonday", "canyon", "jungle", "junglecut", "junglecleared", "factory", "forge", "machine", "machinedeep", "machinecore"];
+Jumper.THEMES = ["classic", "desert", "desertwork", "desertbusy", "canyonday", "canyon", "jungle", "junglecut", "junglecleared", "factory", "forge", "machine", "machinedeep", "machinecore", "core", "heaven", "heavengate"];
 Jumper.THEME_NAMES = {
   classic: "Classic (blue sky)",
   desert: "World 1: Desert rail yard",
@@ -84,6 +91,9 @@ Jumper.THEME_NAMES = {
   machine: "World 5: Machine world",
   machinedeep: "World 5: Machine world (deeper)",
   machinecore: "World 5: Machine core",
+  core: "World 6: The Core (The Brain)",
+  heaven: "Bonus world: Heaven",
+  heavengate: "Bonus world: Heaven (SatAIn's arena)",
 };
 
 Jumper.DIRECTIONS = ["up", "right", "down", "left"];

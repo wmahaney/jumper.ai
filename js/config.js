@@ -24,24 +24,34 @@ Jumper.config = {
     height: 30, // hitbox height (a bit shorter than a tile so you fit under 1-tile ceilings)
     hearts: 2, // hits you can take per life (the last one kills you). Nothing refills them; dying does
     hurtTime: 1.5, // seconds of flashing after a hit, when nothing can hurt you
+    bossBounceSafeTime: 0.7, // seconds nothing can hurt you after you bounce off a boss
   },
 
   physics: {
-    gravity: 2000, // how fast you speed up when falling
+    gravity: 1750, // how fast you speed up when falling
     maxFallSpeed: 900, // falling speed never goes above this
+    // "Floaty" jumps: near the top of a jump (while you hold the jump key) gravity is weaker,
+    // so John Henry hangs in the air a little. Set hangGravity to 1 to switch this off.
+    hangSpeed: 170, // "near the top" = moving up or down slower than this
+    hangGravity: 0.5, // gravity is multiplied by this near the top
 
-    runSpeed: 260, // top running speed
+    runSpeed: 280, // top running speed when you start running
+    // Keep running the same way and John Henry speeds up, from runSpeed to sprintSpeed.
+    // Stopping, turning around or hitting a wall resets it.
+    sprintSpeed: 420, // top speed once fully sped up
+    sprintTime: 1.6, // seconds of running (on the ground) to get from runSpeed to sprintSpeed
     groundAccel: 2400, // how quickly you reach top speed on the ground
     groundDecel: 2600, // how quickly you stop on the ground when you let go
     airAccel: 1600, // steering strength while in the air
     airDecel: 500, // how quickly you slow down in the air when you let go
 
-    jumpSpeed: 680, // upward speed at the start of a jump (higher = taller jump)
+    jumpSpeed: 640, // upward speed at the start of a jump (higher = taller jump)
     jumpCutMultiplier: 0.45, // let go of jump early and your upward speed is multiplied by this (short hops)
-    coyoteTime: 0.1, // you can still jump this long after running off a ledge
+    coyoteTime: 0.15, // you can still jump this long after running off a ledge
     jumpBufferTime: 0.12, // pressing jump this long before landing still counts
 
-    bounceSpeed: 1000, // upward speed a bounce pad gives you
+    bounceSpeed: 900, // upward speed a bounce pad gives you
+    bounceHeldSpeed: 1100, // ...and if you are holding jump when you land on it
     iceAccelMultiplier: 0.25, // on ice, acceleration is multiplied by this
     iceDecelMultiplier: 0.08, // on ice, stopping power is multiplied by this (so you slide)
   },

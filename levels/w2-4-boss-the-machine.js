@@ -33,8 +33,7 @@ Jumper.registerLevel({
   ],
   "objects": [
     {"type":"spawn","x":3,"y":12},
-    {"type":"checkpoint","x":2,"y":12},
     {"type":"boss","x":20,"y":11},
-    {"type":"datacenter","x":145,"y":9}
+    {"type":"mainframe","x":145,"y":6}
   ]
 });

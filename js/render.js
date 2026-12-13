@@ -28,7 +28,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       tieGrain: "#4e342e",
       boots: "#3e2723",
       mouth: "#3b2314",
-      handle: "#455a64", // steel hammer shaft
+      handle: "#8d6e63", // wooden sledgehammer handle
       handleBand: "#b0bec5",
       hammer: "#78909c",
       hammerDark: "#455a64",
@@ -219,6 +219,135 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       },
     },
   };
+
+  // World 6 and the bonus world. (Added after the others, so their scenery functions can sit together below.)
+  THEME_STYLES.core = {
+    sky: ["#000000", "#0a0204", "#1f0306"],
+    tiles: {
+      "#": { fill: "#15121a", top: "#ff1744", circuit: "#2a1420" }, // black panels with a red edge
+      B: { fill: "#1d1a22", line: "#5d1010" },
+      "-": { fill: "#3a1a22", line: "#ff5252" },
+      I: { fill: "#2b2f3a", line: "#ff8a80" },
+    },
+    scenery: function (ctx, w, h, camX, camY, time) {
+      drawCoreScenery(ctx, w, h, camX, camY, time);
+    },
+  };
+  THEME_STYLES.heaven = {
+    sky: ["#3f7fd6", "#9fd0ff", "#ffe9b0"],
+    tiles: {
+      "#": { fill: "#f4f1e8", top: "#ffd54f" }, // white marble with a gold edge
+      B: { fill: "#e6dfc8", line: "#c9a227" }, // gold-veined stone
+      "-": { fill: "#ffffff", line: "#bcd9f5" }, // a cloud ledge
+      I: { fill: "#d9f1ff", line: "#ffffff" }, // glass (slippery)
+    },
+    scenery: function (ctx, w, h, camX, camY, time) {
+      drawHeavenScenery(ctx, w, h, camX, camY, time, false);
+    },
+  };
+  THEME_STYLES.heavengate = {
+    sky: ["#1a0b2e", "#6a1b3a", "#ff8a50"],
+    tiles: THEME_STYLES.heaven.tiles,
+    scenery: function (ctx, w, h, camX, camY, time) {
+      drawHeavenScenery(ctx, w, h, camX, camY, time, true);
+    },
+  };
+
+  // World 6: the hallway to The Brain. Almost nothing to see, which is the point: black walls,
+  // thick cables all running the same way, and red lights that pulse one after another toward
+  // whatever is at the end of the hall, like a slow heartbeat.
+  function drawCoreScenery(ctx, w, h, camX, camY, time) {
+    var off = camX * 0.5;
+    var gap = 160;
+    for (var i = Math.floor(off / gap) - 1; i < Math.floor(off / gap) + w / gap + 2; i++) {
+      var x = i * gap - off;
+      ctx.fillStyle = "#0b090d";
+      ctx.fillRect(x, 0, 46, h); // pillar
+      var beat = Math.max(0, Math.sin(time * 2.2 - i * 0.7)); // the pulse travels down the hall
+      ctx.fillStyle = "rgba(255, 23, 68, " + (0.08 + 0.75 * beat * beat * beat) + ")";
+      ctx.fillRect(x + 20, h * 0.18, 6, h * 0.5);
+      var halo = ctx.createRadialGradient(x + 23, h * 0.43, 2, x + 23, h * 0.43, 90);
+      halo.addColorStop(0, "rgba(255, 23, 68, " + 0.22 * beat * beat + ")");
+      halo.addColorStop(1, "rgba(255, 23, 68, 0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(x - 70, h * 0.1, 186, h * 0.7);
+    }
+    // cables along the ceiling and floor, all heading the same way
+    ctx.strokeStyle = "#16090c";
+    ctx.lineWidth = 7;
+    for (var c = 0; c < 4; c++) {
+      ctx.beginPath();
+      for (var px = -20; px <= w + 20; px += 20) {
+        var y = (c < 2 ? h * 0.07 + c * 16 : h * 0.86 + (c - 2) * 14) + Math.sin((px + camX * 0.8) * 0.012 + c * 2) * 7;
+        if (px === -20) ctx.moveTo(px, y);
+        else ctx.lineTo(px, y);
+      }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+
+  // The bonus world: above the clouds. Sunbeams, slow clouds, and far-off golden gates.
+  // stormy = SatAIn's arena: the same sky gone dark and red, lit from below, with lightning.
+  function drawHeavenScenery(ctx, w, h, camX, camY, time, stormy) {
+    // (these levels are tall: the scenery also drifts as you climb)
+    var rise = (camY || 0) * 0.15;
+    if (!stormy) {
+      // sunbeams fanning down from the top
+      ctx.save();
+      ctx.translate(w * 0.5, -40);
+      for (var r = -4; r <= 4; r++) {
+        ctx.fillStyle = "rgba(255, 245, 200, " + (0.07 + 0.03 * Math.sin(time * 0.6 + r)) + ")";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(r * 190 - 60, h + 80);
+        ctx.lineTo(r * 190 + 60, h + 80);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if ((time * 0.45) % 1 < 0.04 || ((time * 0.45) % 1 > 0.1 && (time * 0.45) % 1 < 0.13)) {
+      ctx.fillStyle = "rgba(255, 220, 220, 0.25)"; // lightning
+      ctx.fillRect(0, 0, w, h);
+    }
+    // far-off gates: pairs of golden pillars with an arch
+    var goff = camX * 0.1;
+    for (var g = Math.floor(goff / 520) - 1; g < Math.floor(goff / 520) + w / 520 + 2; g++) {
+      var gx = g * 520 - goff + 140,
+        gy = ((h * 0.75 + rise * 0.5) % (h * 1.6)) - 40;
+      ctx.fillStyle = stormy ? "rgba(60, 20, 30, 0.7)" : "rgba(255, 224, 130, 0.55)";
+      ctx.fillRect(gx, gy - 150, 16, 150);
+      ctx.fillRect(gx + 90, gy - 150, 16, 150);
+      ctx.beginPath();
+      ctx.arc(gx + 53, gy - 150, 53, Math.PI, 0);
+      ctx.arc(gx + 53, gy - 150, 38, 0, Math.PI, true);
+      ctx.fill();
+    }
+    // layers of clouds
+    for (var layer = 0; layer < 3; layer++) {
+      var f = 0.15 + layer * 0.15;
+      var coff = camX * f + time * (6 + layer * 5);
+      var cgap = 260 - layer * 40;
+      ctx.fillStyle = stormy ? "rgba(" + (50 + layer * 30) + ", 20, 40, 0.55)" : "rgba(255, 255, 255, " + (0.45 + layer * 0.15) + ")";
+      for (var c = Math.floor(coff / cgap) - 1; c < Math.floor(coff / cgap) + w / cgap + 2; c++) {
+        var cx = c * cgap - coff;
+        var cy = (((hash(c + layer * 50) * h * 1.3 + rise * (1 + layer)) % (h * 1.3)) + h * 1.3) % (h * 1.3) - 60;
+        var cs = 26 + hash(c * 3 + layer) * 22;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cs, 0, Math.PI * 2);
+        ctx.arc(cx + cs * 1.1, cy - cs * 0.4, cs * 1.1, 0, Math.PI * 2);
+        ctx.arc(cx + cs * 2.3, cy, cs * 0.9, 0, Math.PI * 2);
+        ctx.rect(cx, cy, cs * 2.3, cs * 0.9);
+        ctx.fill();
+      }
+    }
+    if (stormy) {
+      var glow = ctx.createLinearGradient(0, h * 0.55, 0, h);
+      glow.addColorStop(0, "rgba(255, 80, 0, 0)");
+      glow.addColorStop(1, "rgba(255, 80, 0, 0.3)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    }
+  }
 
   // Simple repeatable "random" number from an integer, so scenery looks the same every frame.
   function hash(n) {
@@ -777,7 +906,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.lineWidth = 1;
   }
 
-  // 4-3: the forge. Giant crucibles tip molten metal into channels of lava; anvils and hanging
+  // 4-3: the forge. Giant crucibles tip molten metal into channels of lava; hanging
   // chains; everything lit orange from below.
   function drawForgeScenery(ctx, w, h, camX, camY, time) {
     // heat glow from below
@@ -829,17 +958,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         var life = (time * 2 + k / 6) % 1;
         ctx.fillRect(sx + 4 + Math.cos(a) * life * 40, h * 0.8 - Math.abs(Math.sin(a)) * life * 50 + life * life * 30, 2, 2);
       }
-      // an anvil
-      var ax = px + 200;
-      ctx.fillStyle = "#212121";
-      ctx.fillRect(ax, h * 0.72, 60, 12);
-      ctx.fillRect(ax + 18, h * 0.72 + 12, 24, 16);
-      ctx.fillRect(ax + 8, h * 0.72 + 28, 44, 8);
-      ctx.beginPath();
-      ctx.moveTo(ax, h * 0.72);
-      ctx.lineTo(ax - 18, h * 0.72);
-      ctx.lineTo(ax, h * 0.72 + 10);
-      ctx.fill();
     }
     // a river of molten metal in the distance
     drawSkyline(ctx, w, h, camX, 0.3, h * 0.84, 40, "#bf360c", function (i) {
@@ -853,10 +971,21 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   //   stage 0 "machine"     (5-1): the creative jobs went first
   //   stage 1 "machinedeep" (5-2): then the experts
   //   stage 2 "machinecore" (5-3, 5-4): then everyone (and one empty tank: John Henry's)
+  // Every tank in a level has a different job: no label repeats within a level or across World 5.
+  // (The one broken tank, John Henry's, is an object placed in a level: see drawEscapedPod.)
   var TANK_JOBS = [
-    [["ARTIST", 2027], ["MUSICIAN", 2027], ["WRITER", 2028], ["ACTOR", 2028], ["PHOTOGRAPHER", 2028], ["DESIGNER", 2029], ["ANIMATOR", 2029], ["POET", 2029]],
-    [["ENGINEER", 2031], ["MATHEMATICIAN", 2031], ["PROGRAMMER", 2032], ["DOCTOR", 2032], ["ARCHITECT", 2033], ["SCIENTIST", 2033], ["TRANSLATOR", 2033], ["ACCOUNTANT", 2034]],
-    [["TEACHER", 2036], ["NURSE", 2036], ["FARMER", 2037], ["PILOT", 2037], ["BUILDER", 2038], ["LAWYER", 2038], ["CHEF", 2039], ["STEEL DRIVER", 0]],
+    ["ARTIST", "MUSICIAN", "WRITER", "ACTOR", "PHOTOGRAPHER", "DESIGNER", "ANIMATOR", "POET", "SINGER", "DANCER", "SCULPTOR", "EDITOR", "COMPOSER", "ILLUSTRATOR", "JOURNALIST", "COMEDIAN", "FILM MAKER", "NOVELIST"].map(function (j, i) {
+      return [j, 2027 + Math.floor(i / 5)];
+    }),
+    ["ENGINEER", "MATHEMATICIAN", "PROGRAMMER", "DOCTOR", "ARCHITECT", "SCIENTIST", "TRANSLATOR", "ACCOUNTANT", "CHEMIST", "PHYSICIST", "SURGEON", "ANALYST", "PHARMACIST", "GEOLOGIST", "ECONOMIST", "BIOLOGIST", "ASTRONOMER", "STATISTICIAN"].map(function (j, i) {
+      return [j, 2031 + Math.floor(i / 5)];
+    }),
+    ["TEACHER", "NURSE", "FARMER", "PILOT", "BUILDER", "LAWYER", "CHEF", "DRIVER", "MINER", "WELDER", "PLUMBER", "ELECTRICIAN", "FIREFIGHTER", "CARPENTER", "MECHANIC", "SAILOR", "BAKER", "LIBRARIAN"].map(function (j, i) {
+      return [j, 2036 + Math.floor(i / 5)];
+    }),
+    ["JUDGE", "MAYOR", "GENERAL", "DIPLOMAT", "PRIEST", "SENATOR", "PRESIDENT", "PARENT", "FRIEND", "NEIGHBOR"].map(function (j, i) {
+      return [j, 2040 + Math.floor(i / 4)];
+    }),
   ];
 
   function drawMachineScenery(ctx, w, h, camX, camY, time, stage) {
@@ -899,14 +1028,14 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     }
     // the row of tanks
     var toff = camX * 0.35;
-    var gap = 120;
+    var gap = 210;
     var jobs = TANK_JOBS[stage];
     var floor = h * 0.8;
     for (var t = Math.floor(toff / gap) - 1; t < Math.floor(toff / gap) + w / gap + 2; t++) {
-      var tx = t * gap - toff;
-      var idx = ((t % jobs.length) + jobs.length) % jobs.length;
-      var job = jobs[idx];
-      var empty = job[1] === 0;
+      var tx = t * gap - toff + 40;
+      if (t < 0 || t >= jobs.length) continue; // one tank per job: when the list runs out, so do the tanks
+      var job = jobs[t];
+      var empty = false;
       var tw = 50,
         th = 110,
         ty = floor - th - 18;
@@ -1178,14 +1307,26 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       drawJohnHenry(ctx, 4, 2, 1, { kind: "stand" });
       ctx.restore();
     } else if (type === "coin") {
-      var bob = Math.sin(time * 4) * 2 * k;
-      ctx.fillStyle = STYLE.objects.coin;
+      // A golden rail spike (the collectible; still called "coin" in level files).
+      var bob = Math.sin(time * 4 + x * 0.05) * 2 * k;
+      var cx = x + s / 2,
+        top = y + 6 * k + bob;
+      ctx.fillStyle = "rgba(255, 214, 0, 0.22)"; // soft glow so the trail is easy to follow
       ctx.beginPath();
-      ctx.arc(x + s / 2, y + s / 2 + bob, 8 * k, 0, Math.PI * 2);
+      ctx.arc(cx, y + s / 2 + bob, 11 * k, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#c79a00";
-      ctx.lineWidth = Math.max(1, 2 * k);
-      ctx.stroke();
+      ctx.fillStyle = STYLE.objects.coin;
+      ctx.fillRect(cx - 6 * k, top, 11 * k, 4 * k); // the head, hooked over to one side
+      ctx.beginPath(); // the shaft, tapering to a point
+      ctx.moveTo(cx - 3 * k, top + 4 * k);
+      ctx.lineTo(cx + 3 * k, top + 4 * k);
+      ctx.lineTo(cx + 3 * k, top + 14 * k);
+      ctx.lineTo(cx, top + 21 * k);
+      ctx.lineTo(cx - 3 * k, top + 14 * k);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fff59d";
+      ctx.fillRect(cx - 2 * k, top + 5 * k, 2 * k, 9 * k); // shine
     } else if (type === "checkpoint") {
       ctx.fillStyle = "#555";
       ctx.fillRect(x + 6 * k, y + 2 * k, 3 * k, s - 2 * k); // pole
@@ -1212,6 +1353,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fillText("END", x + 16 * k, y + 7.5 * k);
     } else if (type === "datacenter") {
       drawDataCenter(ctx, x, y, s, time, state === "destroyed");
+    } else if (type === "mainframe") {
+      drawMainframe(ctx, x, y, s, time, state === "destroyed");
+    } else if (type === "pod") {
+      drawEscapedPod(ctx, x, y, s, time);
     }
   }
 
@@ -1272,6 +1417,138 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.beginPath();
     ctx.arc(x + w / 2, y + 3 * k, 4 * k, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // The mainframe a boss guards: 5 tiles wide, 7 tall. A black tower with one huge red eye,
+  // rings of light running up it, and cables spilling out of its base.
+  // destroyed = a split, burning stump.
+  function drawMainframe(ctx, x, y, s, time, destroyed) {
+    var w = 5 * s,
+      h = 7 * s,
+      k = s / 32,
+      cx = x + w / 2;
+    // cables along the ground
+    ctx.strokeStyle = "#1c262b";
+    ctx.lineWidth = 4 * k;
+    for (var c = -2; c <= 2; c++) {
+      if (c === 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx + c * 12 * k, y + h - 10 * k);
+      ctx.quadraticCurveTo(cx + c * 30 * k, y + h - 30 * k, cx + c * 38 * k, y + h);
+      ctx.stroke();
+    }
+    if (destroyed) {
+      ctx.fillStyle = "#1c262b";
+      ctx.beginPath();
+      ctx.moveTo(x + 14 * k, y + h);
+      ctx.lineTo(x + 26 * k, y + h - 70 * k);
+      ctx.lineTo(x + 58 * k, y + h - 44 * k);
+      ctx.lineTo(x + 80 * k, y + h - 96 * k);
+      ctx.lineTo(x + 104 * k, y + h - 50 * k);
+      ctx.lineTo(x + 128 * k, y + h - 74 * k);
+      ctx.lineTo(x + w - 14 * k, y + h);
+      ctx.closePath();
+      ctx.fill();
+      for (var f = 0; f < 4; f++) {
+        var fx = x + (30 + f * 30) * k,
+          fh = (22 + 10 * Math.sin(time * 9 + f * 2)) * k;
+        ctx.fillStyle = STYLE.fire.outer;
+        ctx.beginPath();
+        ctx.moveTo(fx - 9 * k, y + h - 40 * k);
+        ctx.lineTo(fx, y + h - 40 * k - fh);
+        ctx.lineTo(fx + 9 * k, y + h - 40 * k);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(60, 60, 60, 0.35)";
+      for (var p = 0; p < 5; p++) {
+        ctx.beginPath();
+        ctx.arc(x + w * (0.2 + p * 0.15), y + h - 110 * k - p * 22 * k - ((time * 24) % 24) * k, (14 + p * 7) * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    // the tower: wide base, narrower body
+    ctx.fillStyle = "#10161a";
+    ctx.beginPath();
+    ctx.moveTo(x + 8 * k, y + h);
+    ctx.lineTo(x + 26 * k, y + h - 36 * k);
+    ctx.lineTo(x + 34 * k, y + 22 * k);
+    ctx.lineTo(cx, y);
+    ctx.lineTo(x + w - 34 * k, y + 22 * k);
+    ctx.lineTo(x + w - 26 * k, y + h - 36 * k);
+    ctx.lineTo(x + w - 8 * k, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(x + 40 * k, y + 30 * k, w - 80 * k, h - 70 * k);
+    // rings of light running up the tower
+    for (var ring = 0; ring < 6; ring++) {
+      var ry = y + h - 44 * k - ring * 22 * k;
+      var lit = Math.floor(time * 6) % 6 === ring;
+      ctx.fillStyle = lit ? "#ff5252" : "#5d1010";
+      ctx.fillRect(x + 36 * k, ry, w - 72 * k, 4 * k);
+    }
+    // the eye
+    var pulse = 0.5 + 0.5 * Math.sin(time * 3);
+    ctx.fillStyle = "rgba(255, 23, 68, " + (0.18 + 0.2 * pulse) + ")";
+    ctx.beginPath();
+    ctx.arc(cx, y + 62 * k, 40 * k, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0a0a0a";
+    ctx.beginPath();
+    ctx.arc(cx, y + 62 * k, 26 * k, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ff1744";
+    ctx.beginPath();
+    ctx.arc(cx, y + 62 * k, (13 + 3 * pulse) * k, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffcdd2";
+    ctx.beginPath();
+    ctx.arc(cx - 4 * k, y + 57 * k, 4 * k, 0, Math.PI * 2);
+    ctx.fill();
+    // antenna
+    ctx.fillStyle = "#37474f";
+    ctx.fillRect(cx - 1.5 * k, y - 18 * k, 3 * k, 20 * k);
+    ctx.fillStyle = Math.sin(time * 8) > 0 ? "#ff1744" : "#5d1010";
+    ctx.fillRect(cx - 3 * k, y - 22 * k, 6 * k, 5 * k);
+  }
+
+  // The tank John Henry broke out of: 2 tiles wide, 3 tall, glass smashed, empty, its label still lit.
+  function drawEscapedPod(ctx, x, y, s, time) {
+    var k = s / 32,
+      w = 2 * s,
+      h = 3 * s;
+    ctx.fillStyle = "#1c262b";
+    ctx.fillRect(x + 4 * k, y + h - 12 * k, w - 8 * k, 12 * k); // base
+    ctx.fillRect(x + 6 * k, y, w - 12 * k, 8 * k); // cap
+    ctx.fillStyle = "rgba(0, 229, 255, 0.10)";
+    ctx.fillRect(x + 10 * k, y + 8 * k, w - 20 * k, h - 20 * k); // what's left of the glass
+    ctx.strokeStyle = "rgba(180, 240, 255, 0.8)";
+    ctx.lineWidth = 2 * k;
+    ctx.beginPath(); // jagged broken edge
+    ctx.moveTo(x + 10 * k, y + 8 * k);
+    ctx.lineTo(x + 10 * k, y + 44 * k);
+    ctx.lineTo(x + 20 * k, y + 30 * k);
+    ctx.lineTo(x + 28 * k, y + 52 * k);
+    ctx.lineTo(x + 40 * k, y + 26 * k);
+    ctx.lineTo(x + 48 * k, y + 40 * k);
+    ctx.lineTo(x + w - 10 * k, y + 20 * k);
+    ctx.lineTo(x + w - 10 * k, y + 8 * k);
+    ctx.stroke();
+    ctx.strokeStyle = "#37474f"; // snapped cables hanging from the cap
+    ctx.beginPath();
+    ctx.moveTo(x + 24 * k, y + 8 * k);
+    ctx.lineTo(x + 22 * k, y + 22 * k + Math.sin(time * 2) * 2 * k);
+    ctx.moveTo(x + 38 * k, y + 8 * k);
+    ctx.lineTo(x + 41 * k, y + 18 * k + Math.cos(time * 2) * 2 * k);
+    ctx.stroke();
+    ctx.fillStyle = "#0a0a0a";
+    ctx.fillRect(x - 6 * k, y + h - 11 * k, w + 12 * k, 10 * k);
+    ctx.fillStyle = Math.sin(time * 6) > -0.6 ? "#ff5252" : "#7f0000";
+    ctx.font = "bold " + Math.round(6 * k) + "px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("STEEL DRIVER - ESCAPED", x + w / 2, y + h - 6 * k);
   }
 
   // ---------- Obstacles ----------
@@ -1799,6 +2076,16 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fillRect(x + s * 0.42, y + s * 0.58, s * 0.16, s * 0.16);
     } else if (type === "buzzbit") {
       drawBuzzBit(ctx, x + s * 0.06, y, s * 0.88, s, 0, false);
+    } else if (type === "skydrone" || type === "lavafish" || type === "hopper" || type === "rambot" || type === "turret") {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(s / 32, s / 32);
+      if (type === "skydrone") drawDrone(ctx, 4, 8, 24, 16, 0, false);
+      else if (type === "lavafish") drawLavaFish(ctx, 5, 3, 22, 26, -1, 0);
+      else if (type === "hopper") drawHopper(ctx, 4, 6, 24, 26, -1, 0, true, false);
+      else if (type === "rambot") drawRamBot(ctx, 1, 8, 30, 24, -1, 0, "walk", false);
+      else drawTurret(ctx, 0, 0, 32, o.dir || "left", 0);
+      ctx.restore();
     } else if (type === "fallingtree") {
       // in the palette: a small tree; on the map: full size, leaning the way it will fall
       var big = o.x !== undefined;
@@ -1842,7 +2129,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // Draw facing right in a 60 x 60 box, mirrored when facing left.
     ctx.translate(x + (facing < 0 ? w : 0), y);
     ctx.scale(facing < 0 ? -k : k, ky);
-    var draw = { ceo: drawTechCeo, drill: drawSteamDrill, cutter: drawClearCutter, king: drawMachineKing, network: drawNetwork }[look] || drawTechCeo;
+    var draw = { ceo: drawTechCeo, drill: drawSteamDrill, cutter: drawClearCutter, king: drawMachineKing, network: drawNetwork, brain: drawBrain, satain: drawSatAIn }[look] || drawTechCeo;
     draw(ctx, state, angry, time);
     ctx.restore();
     if (state === "dizzy") {
@@ -1852,6 +2139,95 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         ctx.fillRect(x + w / 2 + Math.cos(a) * 22 * k - 3 * k, y - 8 * k + Math.sin(a) * 5 * k, 6 * k, 6 * k);
       }
     }
+  }
+
+  // The Brain: a huge pink-grey brain in a steel cradle, with one red eye and wires trailing under it.
+  function drawBrain(ctx, state, angry, time) {
+    var throb = Math.sin(time * 4) * 1.2;
+    ctx.strokeStyle = "#546e7a"; // trailing wires
+    ctx.lineWidth = 2;
+    for (var wv = 0; wv < 4; wv++) {
+      ctx.beginPath();
+      ctx.moveTo(12 + wv * 12, 50);
+      ctx.quadraticCurveTo(10 + wv * 12 + Math.sin(time * 3 + wv) * 5, 58, 12 + wv * 12, 64 + (wv % 2) * 4);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#37474f"; // cradle
+    ctx.fillRect(6, 40, 48, 12);
+    ctx.fillStyle = "#d48a9a";
+    ctx.beginPath();
+    ctx.ellipse(30, 24, 27 + throb, 22 + throb, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#a35568"; // folds
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(30, 3);
+    ctx.lineTo(30, 44);
+    for (var fl = 0; fl < 3; fl++) {
+      ctx.moveTo(8, 14 + fl * 9);
+      ctx.quadraticCurveTo(18, 8 + fl * 9, 27, 15 + fl * 9);
+      ctx.moveTo(52, 14 + fl * 9);
+      ctx.quadraticCurveTo(42, 8 + fl * 9, 33, 15 + fl * 9);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#0a0a0a"; // the eye, bolted on the front
+    ctx.fillRect(38, 36, 16, 12);
+    ctx.fillStyle = "#ff1744";
+    ctx.beginPath();
+    ctx.arc(46, 42, 4 + Math.abs(throb), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // SatAIn: a red steel devil. Curved horns, a furnace mouth, bat wings of sheet metal, a pointed tail.
+  function drawSatAIn(ctx, state, angry, time) {
+    var flap = Math.sin(time * 6) * 6;
+    ctx.fillStyle = "#4a0d0d"; // wings
+    ctx.beginPath();
+    ctx.moveTo(18, 22);
+    ctx.lineTo(-14, 4 + flap);
+    ctx.lineTo(-6, 22);
+    ctx.lineTo(-16, 30 + flap);
+    ctx.lineTo(18, 38);
+    ctx.moveTo(42, 22);
+    ctx.lineTo(74, 4 + flap);
+    ctx.lineTo(66, 22);
+    ctx.lineTo(76, 30 + flap);
+    ctx.lineTo(42, 38);
+    ctx.fill();
+    ctx.strokeStyle = "#8e1b1b"; // tail
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(20, 52);
+    ctx.quadraticCurveTo(0, 62, 6, 46 + Math.sin(time * 4) * 3);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#b71c1c"; // body and head
+    ctx.fillRect(16, 22, 28, 30);
+    ctx.fillRect(14, 4, 32, 22);
+    ctx.fillRect(18, 52, 9, 8);
+    ctx.fillRect(33, 52, 9, 8);
+    ctx.fillStyle = "#eceff1"; // horns
+    ctx.beginPath();
+    ctx.moveTo(15, 8);
+    ctx.quadraticCurveTo(6, -4, 16, -10);
+    ctx.lineTo(21, 5);
+    ctx.moveTo(45, 8);
+    ctx.quadraticCurveTo(54, -4, 44, -10);
+    ctx.lineTo(39, 5);
+    ctx.fill();
+    ctx.fillStyle = "#ffeb3b"; // eyes
+    ctx.fillRect(30, 9, 5, 4);
+    ctx.fillRect(39, 9, 5, 4);
+    ctx.fillStyle = "#1a0505"; // furnace mouth
+    ctx.fillRect(28, 17, 17, 6);
+    ctx.fillStyle = Math.floor(time * 10) % 2 ? "#ff6d00" : "#ffab00";
+    ctx.fillRect(30, 19, 13, 3);
+    ctx.fillStyle = "#37474f"; // chest plate with a glowing core
+    ctx.fillRect(22, 28, 16, 14);
+    ctx.fillStyle = "#ff1744";
+    ctx.fillRect(27, 32, 6, 6);
   }
 
   function treads(ctx, color) {
@@ -2083,6 +2459,46 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.arc(e.vx < 0 ? -e.w / 2 + 3 : e.w / 2 - 3, 0, 3, e.spin, e.spin + 5);
       ctx.stroke();
       ctx.restore();
+    } else if (e.look === "missile" && e.angle !== undefined) {
+      // an aimed missile (The Brain): drawn pointing the way it flies
+      ctx.save();
+      ctx.translate(x + e.w / 2, y + e.h / 2);
+      ctx.rotate(e.angle);
+      ctx.fillStyle = "#90a4ae";
+      ctx.fillRect(-10, -5, 18, 10);
+      ctx.fillStyle = "#e53935";
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(7, -5);
+      ctx.lineTo(7, 5);
+      ctx.fill();
+      ctx.fillStyle = Math.floor(time * 20) % 2 ? "#ffab00" : "#ff6d00";
+      ctx.fillRect(-18, -3, 8, 6);
+      ctx.restore();
+    } else if (e.look === "pitchfork") {
+      // a bionic pitchfork: steel shaft, three glowing prongs, flying prongs-first
+      ctx.save();
+      ctx.translate(x + e.w / 2, y + e.h / 2);
+      ctx.rotate(e.angle || Math.atan2(e.vy, e.vx));
+      ctx.fillStyle = "#b0bec5";
+      ctx.fillRect(-14, -1.5, 20, 3);
+      ctx.fillRect(4, -7, 3, 14);
+      ctx.fillStyle = "#ff5252";
+      ctx.fillRect(6, -7, 9, 2);
+      ctx.fillRect(6, -1, 11, 2);
+      ctx.fillRect(6, 5, 9, 2);
+      ctx.restore();
+    } else if (e.look === "rock") {
+      ctx.fillStyle = "#3a3038";
+      ctx.beginPath();
+      ctx.moveTo(x + 3, y + e.h);
+      ctx.lineTo(x, y + e.h * 0.4);
+      ctx.lineTo(x + e.w * 0.4, y);
+      ctx.lineTo(x + e.w, y + e.h * 0.3);
+      ctx.lineTo(x + e.w - 3, y + e.h);
+      ctx.fill();
+      ctx.fillStyle = "#ff5252";
+      ctx.fillRect(x + e.w * 0.4, y + e.h * 0.45, 4, 3); // a dying light on it
     } else if (e.look === "missile") {
       ctx.fillStyle = "#90a4ae";
       ctx.fillRect(x + 6, y, e.w - 6, e.h);
@@ -2281,6 +2697,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       y = e.y - view.y;
     var flash = e.hurtTimer > 0 || (e.look === "cutter" && e.state !== "empty" && e.state !== "broken" && Math.floor(time * 4) % 4 === 0 && false);
     var st = e.state;
+    // About to fire: a pulsing halo around the boss.
+    if (e.glow > 0 && e.state !== "broken") {
+      var gr = Math.max(e.w, e.h) * (0.6 + 0.35 * e.glow);
+      var halo = ctx.createRadialGradient(x + e.w / 2, y + e.h / 2, 4, x + e.w / 2, y + e.h / 2, gr);
+      halo.addColorStop(0, "rgba(255, 235, 59, " + (0.25 + 0.6 * e.glow) + ")");
+      halo.addColorStop(1, "rgba(255, 120, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(x + e.w / 2 - gr, y + e.h / 2 - gr, gr * 2, gr * 2);
+    }
+    if (e.look === "brain") return drawBrainEntity(ctx, e, view, time, x, y);
+    if (e.look === "satain") return drawSatAInEntity(ctx, e, view, time, x, y);
     if (e.look === "cutter" && e.flame > 0) st = "windup";
     if (e.look === "king" && e.phase === 1 && st !== "broken") st = "idle";
     if (e.look === "cutter" && e.state === "empty") st = "dizzy";
@@ -2329,6 +2756,117 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   // Draw a moving obstacle during play. view = camera.
   // World 3's robots are dressed as lumberjacks.
+  // The Brain's extras: its glass tube (phase 1), and the wall of fire chasing you (phase 3).
+  function drawBrainEntity(ctx, e, view, time, x, y) {
+    if (e.state === "broken" || e.phase === 3) {
+      // melting down: a burning heap that flickers
+      if (Math.floor(time * 12) % 3) drawBoss(ctx, x, y, e.w, e.h, 1, "brain", "idle", false, time);
+      ctx.fillStyle = "rgba(255, 110, 0, " + (0.35 + 0.25 * Math.sin(time * 25)) + ")";
+      ctx.beginPath();
+      ctx.arc(x + e.w / 2, y + e.h / 2, 60 + Math.sin(time * 9) * 10, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      drawBoss(ctx, x, y, e.w, e.h, e.facing > 0 ? 1 : -1, "brain", "idle", e.hurtTimer > 0 && e.phase === 2, time);
+    }
+    if (e.phase === 1) {
+      // the tube: glass with steel caps, and a cable up to the ceiling
+      ctx.fillStyle = "rgba(120, 255, 240, 0.13)";
+      ctx.fillRect(x - 14, y - 22, e.w + 28, e.h + 44);
+      ctx.strokeStyle = "rgba(190, 255, 250, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 14, y - 22, e.w + 28, e.h + 44);
+      ctx.fillStyle = "#263238";
+      ctx.fillRect(x - 20, y - 34, e.w + 40, 14);
+      ctx.fillRect(x - 20, y + e.h + 20, e.w + 40, 14);
+      ctx.fillRect(x + e.w / 2 - 5, y - 34 - 400, 10, 400);
+      // cracks appear as the switches go on
+      var on = e.switchesOn();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (var c = 0; c < on; c++) {
+        var sx = x - 10 + c * 26;
+        ctx.moveTo(sx, y - 20 + c * 12);
+        ctx.lineTo(sx + 14, y + 4 + c * 10);
+        ctx.lineTo(sx + 4, y + 22 + c * 8);
+        ctx.lineTo(sx + 20, y + 44 + c * 4);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    if (e.phase === 3 && e.blastX !== null && e.state !== "broken") {
+      // the wall of fire: everything to the left of blastX is gone
+      var bx = e.blastX - view.x;
+      if (bx > 0) {
+        ctx.fillStyle = "#fff3e0";
+        ctx.fillRect(0, 0, bx - 50, view.h);
+        var edge = ctx.createLinearGradient(bx - 50, 0, bx + 30, 0);
+        edge.addColorStop(0, "#fff3e0");
+        edge.addColorStop(0.5, "#ff9100");
+        edge.addColorStop(1, "rgba(255, 61, 0, 0)");
+        ctx.fillStyle = edge;
+        ctx.fillRect(bx - 50, 0, 80, view.h);
+        ctx.fillStyle = "#ff6d00";
+        for (var f = 0; f < 14; f++) {
+          var fy = (f / 14) * view.h;
+          ctx.beginPath();
+          ctx.moveTo(bx - 10, fy);
+          ctx.lineTo(bx + 16 + Math.sin(time * 14 + f * 1.7) * 14, fy + view.h / 28);
+          ctx.lineTo(bx - 10, fy + view.h / 14);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // SatAIn's extras: his fire breath, the laser cannon on the floor and its beam.
+  function drawSatAInEntity(ctx, e, view, time, x, y) {
+    // the cannon: a dish on the arena floor that fills with light as you collect Humanity
+    var cx = e.cannonX - view.x,
+      cy = e.floorY - view.y;
+    var need = Jumper.world.FINAL_NUMBERS.satain.need;
+    var fill = (e.charge % (need / 3)) / (need / 3);
+    ctx.fillStyle = "#455a64";
+    ctx.fillRect(cx - 22, cy - 10, 44, 10);
+    ctx.fillRect(cx - 6, cy - 30, 12, 22);
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(cx - 8, cy - 26, 16, 14);
+    ctx.fillStyle = "#fff59d";
+    ctx.fillRect(cx - 6, cy - 14 - 10 * fill, 12, 10 * fill + 1);
+    if (e.laser > 0 && e.state !== "broken") {
+      ctx.strokeStyle = "rgba(255, 245, 157, 0.9)";
+      ctx.lineWidth = 10 + Math.sin(time * 40) * 4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 30);
+      ctx.lineTo(x + e.w / 2, y + e.h / 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    var hit = e.laser > 0 && Math.floor(time * 16) % 2 === 0;
+    if (e.state === "broken") {
+      ctx.save();
+      ctx.translate(x + e.w / 2, y + e.h / 2);
+      ctx.rotate(time * 5);
+      ctx.translate(-(x + e.w / 2), -(y + e.h / 2));
+      drawBoss(ctx, x, y, e.w, e.h, e.facing, "satain", "idle", false, time);
+      ctx.restore();
+      return;
+    }
+    if (!hit) drawBoss(ctx, x, y, e.w, e.h, e.facing > 0 ? 1 : -1, "satain", "idle", false, time);
+    if (e.fire < 0) {
+      var fb = e.flameBox();
+      drawFlame(ctx, { x: fb.x - view.x, y: fb.y - view.y, w: fb.w, h: fb.h }, e.facing > 0 ? "right" : "left", 1, time);
+    } else if (e.fire > 0) {
+      // drawing breath: a thin line shows where the fire will go
+      var wb = e.flameBox();
+      ctx.fillStyle = "rgba(255, 145, 0, " + (0.25 + 0.2 * Math.sin(time * 30)) + ")";
+      ctx.fillRect(wb.x - view.x, wb.y - view.y + wb.h / 2 - 2, wb.w, 4);
+    }
+  }
+
   function lumberjacks(world) {
     return !!(world && world.level && /^jungle/.test(world.level.theme));
   }
@@ -2427,7 +2965,172 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       if (e.state !== "gone") drawBuzzBit(ctx, e.x - vx, e.y - vy, e.w, e.h, time, e.state === "falling");
     } else if (e.type === "gear") {
       drawGear(ctx, e.x - vx + e.w / 2, e.y - vy + e.h / 2, Jumper.world.GEAR.radius + 2, e.angle);
+    } else if (e.type === "lavafish") {
+      if (e.state === "warn") {
+        // bubbles on the surface: it's about to jump
+        ctx.fillStyle = "#ffeb3b";
+        for (var bb = 0; bb < 3; bb++) {
+          var rise = (time * 60 + bb * 9) % 14;
+          ctx.beginPath();
+          ctx.arc(e.x - vx + 3 + bb * 8, e.homeY - vy - 4 - rise, 3 - rise / 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (e.state === "jump") {
+        drawLavaFish(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vy < 0 ? -1 : 1, time);
+      }
+    } else if (e.type === "hopper") {
+      if (e.state !== "gone") drawHopper(ctx, e.x - vx, e.y - vy, e.w, e.h, e.facing, time, e.onGround, e.state === "squashed");
+    } else if (e.type === "rambot") {
+      if (e.state !== "gone") drawRamBot(ctx, e.x - vx, e.y - vy, e.w, e.h, e.facing, time, e.mode, e.state === "squashed");
+    } else if (e.type === "turret") {
+      drawTurret(ctx, e.x - vx, e.y - vy, e.w, e.dir, e.glow);
+    } else if (e.type === "humanity") {
+      if (e.state === "alive") drawHumanity(ctx, e.x - vx + e.w / 2, e.y - vy + e.h / 2, time);
     }
+    // In Heaven the robots are devils: horns on everything that walks, hops or flies.
+    if (devils(world) && e.state !== "gone" && e.state !== "squashed" && e.state !== "popped" && /^(enemy|servitor|hopper|rambot|drone|stomper)$/.test(e.type)) {
+      drawHorns(ctx, e.x - vx, e.y - vy, e.w);
+    }
+  }
+
+  function devils(world) {
+    return !!(world && world.level && /^heaven/.test(world.level.theme));
+  }
+
+  // Two little red horns and a pair of glowing eyes on top of a box w wide at (x, y).
+  function drawHorns(ctx, x, y, w) {
+    ctx.fillStyle = "#b71c1c";
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + 3);
+    ctx.lineTo(x + 3, y - 8);
+    ctx.lineTo(x + 9, y + 2);
+    ctx.moveTo(x + w - 2, y + 3);
+    ctx.lineTo(x + w - 3, y - 8);
+    ctx.lineTo(x + w - 9, y + 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(183, 28, 28, 0.35)"; // a red cast over the robot
+    ctx.fillRect(x, y, w, 10);
+  }
+
+  // Lava fish: a teardrop of molten metal with a dark eye. up = -1 while rising, 1 while falling.
+  function drawLavaFish(ctx, x, y, w, h, up, time) {
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    if (up > 0) ctx.scale(1, -1); // nose down on the way back
+    ctx.fillStyle = "#ff6d00";
+    ctx.beginPath();
+    ctx.moveTo(0, -h / 2);
+    ctx.quadraticCurveTo(w / 2 + 2, 0, w / 4, h / 2 - 4);
+    ctx.lineTo(w / 2, h / 2 + 2); // tail
+    ctx.lineTo(0, h / 2 - 6);
+    ctx.lineTo(-w / 2, h / 2 + 2);
+    ctx.lineTo(-w / 4, h / 2 - 4);
+    ctx.quadraticCurveTo(-w / 2 - 2, 0, 0, -h / 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffeb3b";
+    ctx.beginPath();
+    ctx.ellipse(0, -1, w / 4, h / 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3e1500";
+    ctx.fillRect(-5, -7, 3, 3);
+    ctx.fillRect(2, -7, 3, 3);
+    ctx.restore();
+  }
+
+  // Hopper: a round robot on a spring that squashes on the ground and stretches in the air.
+  function drawHopper(ctx, x, y, w, h, facing, time, onGround, squashed) {
+    if (squashed) {
+      ctx.fillStyle = "#607d8b";
+      ctx.fillRect(x, y + h - 6, w, 6);
+      return;
+    }
+    var spring = onGround ? 6 : 12;
+    ctx.strokeStyle = "#cfd8dc";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var i = 0; i <= 4; i++) ctx.lineTo(x + w / 2 + (i % 2 ? 5 : -5), y + h - (i * spring) / 4);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#37474f";
+    ctx.fillRect(x + w / 2 - 7, y + h - 3, 14, 3); // foot
+    var top = y + h - spring - 16;
+    ctx.fillStyle = "#7cb342";
+    ctx.beginPath();
+    ctx.arc(x + w / 2, top + 8, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(x + w / 2 - 7 + facing * 2, top + 4, 14, 5); // visor
+    ctx.fillStyle = "#ffeb3b";
+    ctx.fillRect(x + w / 2 - 1 + facing * 5, top + 5, 3, 3);
+  }
+
+  // Ram bot: a low, heavy robot with a ram plate on the front. It flashes red before it charges.
+  function drawRamBot(ctx, x, y, w, h, facing, time, mode, squashed) {
+    if (squashed) {
+      ctx.fillStyle = "#6d4c41";
+      ctx.fillRect(x, y + h - 6, w, 6);
+      return;
+    }
+    if (mode === "warn") x += Math.sin(time * 70) * 1.5;
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(x + 2, y + h - 6, w - 4, 6); // treads
+    ctx.fillStyle = mode === "warn" && Math.floor(time * 14) % 2 ? "#ff1744" : mode === "rest" ? "#8d6e63" : "#bf5b2c";
+    ctx.fillRect(x + 3, y + 5, w - 6, h - 11);
+    ctx.fillStyle = "#eceff1"; // the ram plate, with two horns
+    var fx = facing > 0 ? x + w - 6 : x;
+    ctx.fillRect(fx, y + 2, 6, h - 8);
+    ctx.fillRect(facing > 0 ? x + w : x - 5, y + 3, 5, 3);
+    ctx.fillRect(facing > 0 ? x + w : x - 5, y + h - 12, 5, 3);
+    ctx.fillStyle = mode === "charge" ? "#ff1744" : "#ffeb3b";
+    ctx.fillRect(x + w / 2 - 2 + facing * 5, y + 8, 5, 4); // eye
+    if (mode === "charge") {
+      ctx.fillStyle = "rgba(255,255,255,0.5)"; // speed lines
+      for (var l = 0; l < 3; l++) ctx.fillRect(facing > 0 ? x - 14 - l * 4 : x + w + 4 + l * 4, y + 6 + l * 6, 10, 2);
+    }
+  }
+
+  // Turret: a steel block with a barrel. glow (0 to 1) lights the barrel up before it fires.
+  function drawTurret(ctx, x, y, s, dir, glow) {
+    ctx.fillStyle = STYLE.metalDark;
+    ctx.fillRect(x, y, s, s);
+    ctx.fillStyle = "#455a64";
+    ctx.fillRect(x + 4, y + 4, s - 8, s - 8);
+    var v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir] || [-1, 0];
+    var cx = x + s / 2,
+      cy = y + s / 2;
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(cx + v[0] * s * 0.3 - 5, cy + v[1] * s * 0.3 - 5, 10, 10); // barrel
+    ctx.fillStyle = glow > 0 ? "rgba(255, " + Math.round(200 - 150 * glow) + ", 60, 1)" : "#b71c1c";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5 + 3 * (glow || 0), 0, Math.PI * 2);
+    ctx.fill();
+    if (glow > 0) {
+      ctx.fillStyle = "rgba(255, 120, 40, " + 0.35 * glow + ")";
+      ctx.beginPath();
+      ctx.arc(cx + v[0] * s * 0.5, cy + v[1] * s * 0.5, 6 + 10 * glow, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // "Humanity": a warm light with a small figure inside it, arms raised.
+  function drawHumanity(ctx, cx, cy, time) {
+    var pulse = 0.5 + 0.5 * Math.sin(time * 5);
+    cy += Math.sin(time * 3) * 3;
+    var halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, 30);
+    halo.addColorStop(0, "rgba(255, 245, 157, 0.95)");
+    halo.addColorStop(1, "rgba(255, 245, 157, 0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - 30, cy - 30, 60, 60);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10 + pulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ef6c00";
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - 1.5, cy - 1, 3, 7);
+    ctx.fillRect(cx - 6, cy - 3, 12, 2);
   }
 
   // Falling tree: a tall jungle tree with a logger's cut near the bottom. It shakes and shouts
@@ -2757,190 +3460,137 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return { kind: "stand" };
   }
 
-  // John Henry, the steel-driving man: overalls, work shirt, cap, and his hammer over his shoulder.
-  // Drawn in the player's 24 x 30 hitbox at (x, y); the hammer pokes out behind him.
+  // John Henry, the steel-driving man. Kept deliberately simple so he reads clearly at a glance:
+  // a cap, a face with one human eye and one red robot eye, a shirt and overalls, one steel arm,
+  // and a sledgehammer (a long handle with the head across the end, like a T) on his back.
+  // Drawn in the player's 24 x 30 hitbox at (x, y); only the hammer pokes out of it.
   // Placeholder art: replace this function with a sprite later.
+  //   ps.kind  "stand", "run" (with ps.phase) or "jump"
+  //   ps.swing 0 to 1: the hammer swing at the end of a level (winds up, then slams down in front)
   function drawJohnHenry(ctx, x, y, facing, ps) {
     var C = STYLE.johnHenry;
     ctx.save();
+    // Whole pixels only: drawing him between pixels made his edges shimmer as he ran.
+    x = Math.round(x);
+    y = Math.round(y);
     if (facing < 0) {
-      // draw him facing right, mirrored, so all his gear flips with him
+      // draw him facing right, mirrored, so the hammer flips with him
       ctx.translate(x + 24, y);
       ctx.scale(-1, 1);
     } else {
       ctx.translate(x, y);
     }
 
-    // How his body moves: bobbing up and down and leaning forward while running,
-    // and lifting while in the air. Everything above the legs shifts together.
-    var bob = 0,
-      lean = 0,
-      jiggle = 0;
-    if (ps.kind === "run") {
-      bob = -Math.round(Math.abs(Math.sin(ps.phase)) * 2);
-      lean = 1;
-      jiggle = Math.sin(ps.phase * 2);
-    } else if (ps.kind === "jump") {
-      bob = -1;
-      jiggle = 1;
-    }
-
-    // ---- Gear strapped to his back (drawn first, behind him) ----
-    ctx.save();
-    ctx.translate(lean, bob);
-    // A railroad tie strapped upright on his back.
-    ctx.fillStyle = C.tie;
-    ctx.fillRect(1, 7 + jiggle * 0.5, 5, 15);
-    ctx.fillStyle = C.tieGrain;
-    ctx.fillRect(2, 9 + jiggle * 0.5, 1, 11);
-    ctx.fillRect(4, 8 + jiggle * 0.5, 1, 9);
-    ctx.fillStyle = C.spike;
-    ctx.fillRect(3, 8 + jiggle * 0.5, 1, 1); // bolts
-    ctx.fillRect(3, 20 + jiggle * 0.5, 1, 1);
-
-    // Robotic hammer strapped across his back: a steel shaft with grip bands,
-    // and a machine head with a glowing power strip and rivets.
-    // ps.swing (0 to 1) swings it over his head and down in front of him.
-    ctx.save();
-    ctx.translate(0, jiggle);
-    if (ps.swing) {
-      ctx.translate(13, 13);
-      ctx.rotate(ps.swing * Math.PI * 0.95);
-      ctx.translate(-13, -13);
-    }
-    ctx.strokeStyle = C.handle;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(16, 19);
-    ctx.lineTo(1, 1);
-    ctx.stroke();
-    ctx.strokeStyle = C.handleBand;
-    ctx.beginPath();
-    for (var band = 0.25; band < 0.9; band += 0.25) {
-      var hx = 16 - 15 * band,
-        hy = 19 - 18 * band;
-      ctx.moveTo(hx - 0.8, hy - 1);
-      ctx.lineTo(hx + 0.8, hy + 1);
-    }
-    ctx.stroke();
-    ctx.save();
-    ctx.translate(1, 1);
-    ctx.rotate(-Math.PI / 4 - Math.PI / 2);
-    ctx.fillStyle = C.hammer;
-    ctx.fillRect(-8, -4, 16, 8);
-    ctx.fillStyle = C.hammerDark;
-    ctx.fillRect(-8, -4, 3, 8); // striking faces
-    ctx.fillRect(5, -4, 3, 8);
-    ctx.fillStyle = C.glow;
-    ctx.fillRect(-4, -1, 8, 2); // power strip
-    ctx.fillStyle = C.hammerShine;
-    ctx.fillRect(-4, -3, 1, 1); // rivets
-    ctx.fillRect(3, -3, 1, 1);
-    ctx.fillRect(-4, 2, 1, 1);
-    ctx.fillRect(3, 2, 1, 1);
-    ctx.restore();
-    ctx.restore();
-    ctx.restore();
-
-    // ---- Legs (work trousers) and boots: these do the walking, so they don't bob ----
+    // The body bobs by a pixel as he runs. The legs are drawn long enough to stay tucked under it.
+    var bob = 0;
     var a = 0,
       b = 0;
     if (ps.kind === "run") {
-      a = Math.sin(ps.phase) * 3;
+      bob = Math.sin(ps.phase * 2) > 0 ? -1 : 0;
+      a = Math.round(Math.sin(ps.phase) * 3);
       b = -a;
     } else if (ps.kind === "jump") {
-      a = 3;
+      bob = -1;
+      a = 2;
       b = -2;
     }
+
+    // ---- Sledgehammer ----
+    // Drawn pointing straight up from a pivot, then turned: resting, it is slung diagonally across
+    // his back; swinging, it winds up behind him and slams down in front.
+    function hammer(px, py, angle) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(angle);
+      ctx.fillStyle = C.handle;
+      ctx.fillRect(-1.5, -22, 3, 24); // handle
+      ctx.fillStyle = C.hammer;
+      ctx.fillRect(-8, -29, 16, 8); // head, across the end of the handle
+      ctx.fillStyle = C.hammerDark;
+      ctx.fillRect(-8, -29, 3, 8); // the two striking faces
+      ctx.fillRect(5, -29, 3, 8);
+      ctx.restore();
+    }
+    var swinging = ps.swing > 0;
+    var swingAngle = 0;
+    if (swinging) {
+      // First third: wind up behind his head. Then the slam, speeding up all the way down.
+      var k = ps.swing;
+      if (k < 0.35) swingAngle = -0.5 - (k / 0.35) * 0.7;
+      else {
+        var d = (k - 0.35) / 0.65;
+        swingAngle = -1.2 + d * d * (1.2 + Math.PI * 0.62);
+      }
+    }
+    // Slung across his back: the head sits behind his shoulder and the handle crosses down to the
+    // far hip, behind the body. A strap across his chest (drawn further down) holds it there.
+    if (!swinging) hammer(18, 25 + bob, -0.67);
+
+    // ---- Legs and boots ----
     ctx.fillStyle = C.denim;
-    ctx.fillRect(7 + a, 20, 5, 8);
-    ctx.fillRect(13 + b, 20, 5, 8);
+    ctx.fillRect(7 + a, 19, 5, 9);
+    ctx.fillRect(13 + b, 19, 5, 9);
     ctx.fillStyle = C.boots;
     ctx.fillRect(6 + a, 27, 7, 3);
     ctx.fillRect(12 + b, 27, 7, 3);
 
-    // ---- Upper body: shifts with every step ----
-    ctx.save();
-    ctx.translate(lean, bob);
-
-    // Work shirt and overall bib with straps.
+    // ---- Body: shirt with overalls over it ----
     ctx.fillStyle = C.shirt;
-    ctx.fillRect(5, 11, 15, 10);
+    ctx.fillRect(5, 11 + bob, 14, 10);
     ctx.fillStyle = C.denim;
-    ctx.fillRect(7, 15, 11, 6);
-    ctx.fillRect(7, 11, 2, 4);
-    ctx.fillRect(16, 11, 2, 4);
-    ctx.fillStyle = C.button;
-    ctx.fillRect(8, 15, 1, 1);
-    ctx.fillRect(16, 15, 1, 1);
+    ctx.fillRect(7, 14 + bob, 10, 8);
+    ctx.fillRect(7, 11 + bob, 2, 3); // straps
+    ctx.fillRect(15, 11 + bob, 2, 3);
 
-    // Leather strap across his chest that holds the hammer and tie on his back.
-    ctx.strokeStyle = C.belt;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(17, 11);
-    ctx.lineTo(6, 20);
-    ctx.stroke();
-
-    // Railroad spike belt: a leather belt with spikes hanging from it that swing as he moves.
-    ctx.fillStyle = C.belt;
-    ctx.fillRect(5, 20, 15, 2);
-    ctx.fillStyle = C.buckle;
-    ctx.fillRect(11, 20, 3, 2);
-    for (var sp = 0; sp < 4; sp++) {
-      var sx = 6 + sp * 4 + (sp === 2 ? 1 : 0);
-      var swing = Math.round(jiggle * (sp % 2 ? 1 : -1) * 0.6);
-      ctx.fillStyle = C.spike;
-      ctx.fillRect(sx - 1 + swing, 22, 3, 1); // spike head
-      ctx.fillRect(sx + swing, 23, 1, 3); // spike shaft
+    if (!swinging) {
+      // the strap of the sling, running the same way as the hammer behind him
+      ctx.save();
+      ctx.translate(17, 22 + bob);
+      ctx.rotate(-0.67);
+      ctx.fillStyle = C.boots;
+      ctx.fillRect(-1, -14, 2, 14);
+      ctx.restore();
     }
 
-    // Bionic front arm reaching to the hammer handle: steel plates, a glowing elbow joint
-    // and a metal hand, with a rail-tie pad strapped on the shoulder.
-    ctx.fillStyle = C.metalArm;
-    ctx.fillRect(17, 12, 4, 8);
-    ctx.fillStyle = C.metalArmDark;
-    ctx.fillRect(17, 15, 4, 1); // plate seams
-    ctx.fillRect(17, 18, 4, 1);
-    ctx.fillStyle = C.glow;
-    ctx.fillRect(18, 16, 2, 2); // elbow joint light
-    ctx.fillStyle = C.metalArmDark;
-    ctx.fillRect(16, 19, 4, 2); // hand gripping the handle
-    ctx.fillStyle = C.tie;
-    ctx.fillRect(15, 10, 7, 3); // rail-tie shoulder pad
-    ctx.fillStyle = C.tieGrain;
-    ctx.fillRect(16, 11, 5, 1);
-    ctx.fillStyle = C.spike;
-    ctx.fillRect(21, 11, 1, 1);
-
-    // Head, railroad cap and face.
+    // ---- Head: cap, face, one human eye and one robot eye ----
     ctx.fillStyle = C.skin;
-    ctx.fillRect(8, 2, 10, 9);
+    ctx.fillRect(7, 3 + bob, 11, 8);
     ctx.fillStyle = C.cap;
-    ctx.fillRect(7, 0, 12, 3);
-    ctx.fillRect(15, 2, 6, 2); // cap brim
-    ctx.fillStyle = C.capStripe; // pinstripes, like an old railroad cap
-    ctx.fillRect(9, 0, 1, 3);
-    ctx.fillRect(12, 0, 1, 3);
-    ctx.fillRect(15, 0, 1, 3);
-    ctx.fillStyle = C.hair;
-    ctx.fillRect(8, 3, 2, 3); // sideburn
-    // One human eye...
+    ctx.fillRect(6, 0 + bob, 12, 4);
+    ctx.fillRect(16, 2 + bob, 5, 2); // brim
     ctx.fillStyle = "#fff";
-    ctx.fillRect(10, 5, 2, 2);
+    ctx.fillRect(10, 5 + bob, 2, 3);
     ctx.fillStyle = "#1b1b1b";
-    ctx.fillRect(11, 5, 1, 2);
-    // ...and one robot eye: a steel eyepiece with a glowing red lens.
-    ctx.fillStyle = C.eyePlate;
-    ctx.fillRect(14, 4, 4, 4);
+    ctx.fillRect(11, 6 + bob, 1, 2);
+    // The robot eye: a steel plate over that side of his face with a thin glowing slit of a lens,
+    // level with the human eye.
+    ctx.fillStyle = "#37474f";
+    ctx.fillRect(13, 4 + bob, 5, 5);
+    ctx.fillStyle = C.metalArmDark;
+    ctx.fillRect(13, 8 + bob, 5, 1); // the plate's lower edge catching the light
+    ctx.fillStyle = "#1b1b1b";
+    ctx.fillRect(14, 6 + bob, 4, 2); // the dark socket
     ctx.fillStyle = C.eyeGlow;
-    ctx.fillRect(15, 5, 2, 2);
-    ctx.fillStyle = C.hammerShine;
-    ctx.fillRect(17, 4, 1, 1); // bolt
-    ctx.fillStyle = C.mouth;
-    ctx.fillRect(14, 9, 3, 1);
+    ctx.fillRect(14, 6 + bob, 4, 1); // the lens: a narrow red slit
+    ctx.fillStyle = "#ffe0e0";
+    ctx.fillRect(16, 6 + bob, 1, 1); // its bright centre
 
-    ctx.restore();
+    // ---- Steel arm (and the hammer, when he's swinging it) ----
+    if (swinging) {
+      hammer(15, 13 + bob, swingAngle);
+      ctx.save();
+      ctx.translate(15, 13 + bob);
+      ctx.rotate(swingAngle);
+      ctx.fillStyle = C.metalArm;
+      ctx.fillRect(-2, -9, 4, 10); // arm raised along the handle
+      ctx.restore();
+    } else {
+      ctx.fillStyle = C.metalArm;
+      ctx.fillRect(13, 12 + bob, 4, 9);
+      ctx.fillStyle = C.metalArmDark;
+      ctx.fillRect(13, 19 + bob, 4, 2); // hand
+    }
+
     ctx.restore();
   }
 
@@ -2959,6 +3609,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     drawHeart: drawHeart,
     drawBoss: drawBoss,
     drawDataCenter: drawDataCenter,
+    drawMainframe: drawMainframe,
     drawEntity: drawEntity,
     drawParticles: drawParticles,
   };

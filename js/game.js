@@ -46,7 +46,9 @@
     // It only plays the first time you start that fight: not after dying, and not when you restart (R).
     var first = kind && !cardsSeen[level.name];
     if (first) cardsSeen[level.name] = true;
-    state.card = first ? { name: kind.name, tagline: kind.tagline, world: J.save.worldOf(level.name), t: 3 } : null;
+    var wi = J.save.worldOf(level.name);
+    var heading = wi < 0 ? "BOSS" : J.save.WORLDS[wi].bonus ? "HEAVEN BOSS" : wi === 5 ? "FINAL BOSS" : "WORLD " + (wi + 1) + " BOSS";
+    state.card = first ? { name: kind.name, tagline: kind.tagline, heading: heading, t: 3 } : null;
     spawnPlayer();
     snapCamera();
     document.title = J.title.NAME + " - " + level.name;
@@ -121,6 +123,7 @@
     else state.time += dt;
     if (state.deathFlash > 0) state.deathFlash = Math.max(0, state.deathFlash - dt);
     if (state.heartFlash > 0) state.heartFlash = Math.max(0, state.heartFlash - dt);
+    if (state.impactFlash > 0) state.impactFlash = Math.max(0, state.impactFlash - dt);
     if (state.spawnPop > 0) state.spawnPop = Math.max(0, state.spawnPop - dt);
     updateParticles(dt);
 
@@ -152,6 +155,8 @@
     }
     if (world.bossPhase > (state.bossPhase || 0)) state.bossPhase = world.bossPhase;
     touchObjects(p);
+    // Passing the end marker (at any height) ends the level. From that moment nothing can hurt John Henry.
+    if (!state.complete && !state.ending && !world.boss && world.reachedGoal(p)) return startEnding();
     // Beating a boss ends the level: John Henry goes straight for the data center.
     if (world.bossDefeated && !state.ending && !state.complete) {
       if (!state.bossTimer) state.bossTimer = 1.2;
@@ -160,7 +165,7 @@
     }
   }
 
-  // Coins, checkpoints and the goal.
+  // Rail spikes (the collectibles; called "coin" in level files), and the halfway marker.
   function touchObjects(p) {
     state.level.objects.forEach(function (o, i) {
       var box;
@@ -168,14 +173,12 @@
         if (state.collected[i]) return;
         box = { x: o.x * T + 8, y: o.y * T + 8, w: 16, h: 16 };
         if (J.physics.overlaps(p, box)) state.collected[i] = true;
-      } else if (o.type === "checkpoint" || o.type === "goal") {
+      } else if (o.type === "checkpoint") {
         box = { x: o.x * T + 4, y: o.y * T, w: T - 8, h: T };
         if (!J.physics.overlaps(p, box)) return;
         if (o.type === "checkpoint") {
           state.activeCheckpoint = i;
           state.respawn = { x: o.x, y: o.y };
-        } else if (!state.complete && !state.ending) {
-          startEnding();
         }
       }
     });
@@ -187,25 +190,49 @@
 
   function findDataCenter() {
     for (var i = 0; i < state.level.objects.length; i++) {
-      if (state.level.objects[i].type === "datacenter") return state.level.objects[i];
+      var t = state.level.objects[i].type;
+      if (t === "datacenter" || t === "mainframe") return state.level.objects[i];
     }
     return null;
   }
 
+  var SMASH_TIME = 0.26; // seconds for the whole hammer swing
+
   function startEnding() {
     state.world.scroll = null; // a scrolling screen stops, and the camera follows John Henry again
     var dc = findDataCenter();
-    if (!dc) return finishLevel();
-    state.ending = { phase: "walk", timer: 0, dc: dc };
+    if (!dc) {
+      // No data center here. After a boss (The Brain, SatAIn) the screen goes white as it blows up.
+      if (!state.world.boss) return finishLevel();
+      state.ending = { phase: "boom", timer: 2.2, dc: null };
+      state.impactFlash = 1.2;
+      state.world.shake = 1.5;
+      state.player.vx = 0;
+      return;
+    }
+    // Boss levels end with something bigger: the world's mainframe.
+    state.ending = { phase: "walk", timer: 0, dc: dc, big: dc.type === "mainframe" };
+    state.player.hurtTimer = 0;
   }
 
   function updateEnding(dt) {
     var p = state.player;
     var e = state.ending;
+    if (!e.dc) {
+      state.world.update(dt, p);
+      J.physics.step(p, state.world.level, { left: false, right: false, jump: false, down: false }, dt, state.world.solids());
+      p.dead = false;
+      e.timer -= dt;
+      if (e.timer <= 0) {
+        state.ending = null;
+        finishLevel();
+      }
+      return;
+    }
     var walking = e.phase === "walk";
     // Walk toward the data center (it's usually to the right, but in a boss arena it could be behind you).
     var dcLeft = e.dc.x * T,
-      dcRight = (e.dc.x + 3) * T;
+      dcRight = (e.dc.x + J.objectTypes[e.dc.type].w) * T;
     var goLeft = p.x > dcRight;
     var input = { left: walking && goLeft, right: walking && !goLeft, jump: false, down: false };
     state.world.update(dt, p);
@@ -218,18 +245,20 @@
       var arrived = goLeft ? p.x <= dcRight + 4 : p.x + p.w >= dcLeft - 4;
       if (arrived || (p.vx === 0 && e.timer > 0.2)) {
         e.phase = "smash";
-        e.timer = 0.45;
+        e.timer = SMASH_TIME;
         p.vx = 0;
       }
     } else if (e.phase === "smash") {
+      // A quick wind-up, then the hammer comes down hard (see ps.swing in render.js).
       e.timer -= dt;
-      p.swing = Math.min(1, 1 - e.timer / 0.45);
+      p.swing = Math.min(1, 1 - e.timer / SMASH_TIME);
       if (e.timer <= 0) {
         e.phase = "boom";
-        e.timer = 1.6;
+        e.timer = e.big ? 2.4 : 1.6;
         state.dataCenterDestroyed = true;
-        state.world.shake = 0.8;
-        explode(e.dc);
+        state.world.shake = e.big ? 1.6 : 1.0;
+        state.impactFlash = e.big ? 0.5 : 0.25; // the screen flashes white on the hit
+        explode(e.dc, e.big);
       }
     } else if (e.phase === "boom") {
       e.timer -= dt;
@@ -242,16 +271,17 @@
   }
 
   // Bits of server racks, sparks and smoke flying everywhere.
-  function explode(dc) {
-    var cx = (dc.x + 1.5) * T,
-      cy = (dc.y + 2) * T;
+  function explode(dc, big) {
+    var size = J.objectTypes[dc.type];
+    var cx = (dc.x + size.w / 2) * T,
+      cy = (dc.y + size.h / 2) * T;
     var colors = ["#455a64", "#90a4ae", "#00e5ff", "#ffd54f", "#ff6d00", "#263238"];
-    for (var i = 0; i < 70; i++) {
+    for (var i = 0; i < (big ? 220 : 90); i++) {
       var a = Math.random() * Math.PI * 2;
-      var speed = 100 + Math.random() * 450;
+      var speed = (100 + Math.random() * 450) * (big ? 1.5 : 1);
       state.particles.push({
-        x: cx + (Math.random() - 0.5) * 3 * T,
-        y: cy + (Math.random() - 0.5) * 4 * T,
+        x: cx + (Math.random() - 0.5) * size.w * T,
+        y: cy + (Math.random() - 0.5) * size.h * T,
         vx: Math.cos(a) * speed,
         vy: Math.sin(a) * speed - 300,
         life: 1 + Math.random() * 0.8,
@@ -269,6 +299,7 @@
     var name = J.save.CAMPAIGN[state.campaignIndex];
     if (save.completed.indexOf(name) < 0) save.completed.push(name);
     J.save.update(state.slot, { completed: save.completed });
+    buildLevelSelect(); // beating The Brain adds Heaven to the Level menu
   }
 
   // Did we just beat the last level (the boss) of a world?
@@ -339,7 +370,7 @@
       if (o.type === "spawn" || !J.objectTypes[o.type] || J.objectTypes[o.type].obstacle) return;
       if (o.type === "coin" && state.collected[i]) return;
       var st = i === state.activeCheckpoint ? "active" : null;
-      if (o.type === "datacenter") st = state.dataCenterDestroyed ? "destroyed" : null;
+      if (o.type === "datacenter" || o.type === "mainframe") st = state.dataCenterDestroyed ? "destroyed" : null;
       J.render.drawObject(ctx, o, o.x * T - cam.x, o.y * T - cam.y, T, state.time, st);
     });
     state.world.entities.forEach(function (e) {
@@ -349,6 +380,10 @@
     if (!state.player.dead) J.render.drawPlayer(ctx, state.player, cam, state.spawnPop / 0.25);
     J.render.drawParticles(ctx, state.particles, cam);
     if (state.world.dark > 0.01) J.render.drawDarkness(ctx, state.world, state.player, cam, state.time);
+    if (state.impactFlash > 0) {
+      ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.85, state.impactFlash * 3) + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     if (state.dying > 0) {
       ctx.fillStyle = "rgba(255, 0, 0, " + (0.25 * state.dying) / DEATH_PAUSE + ")";
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -365,7 +400,7 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#fff";
-    var left = "Coins " + coins + "/" + state.totalCoins + "   ";
+    var left = "Spikes " + coins + "/" + state.totalCoins + "   ";
     ctx.fillText(left, 16, 22);
     var dx = 16 + ctx.measureText(left).width;
     // The death count flashes red and grows for a moment each time you die.
@@ -416,19 +451,24 @@
       ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
       ctx.font = "bold 36px sans-serif";
-      ctx.fillText(worldCleared() ? J.save.WORLDS[J.save.worldOf(state.level.name)].name.split(":")[0] + " cleared!" : "Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
+      var beatBrain = state.level.name === J.save.FINAL_LEVEL;
+      var beatSatan = worldCleared() && J.save.WORLDS[J.save.worldOf(state.level.name)].bonus;
+      var headline = beatBrain ? "The Brain is destroyed. The machines go dark." : beatSatan ? "SatAIn falls. Humanity is safe." : worldCleared() ? J.save.WORLDS[J.save.worldOf(state.level.name)].name.split(":")[0] + " cleared!" : "Level complete!";
+      ctx.fillText(headline, VIEW_W / 2, VIEW_H / 2 - 30);
       ctx.font = "20px sans-serif";
       ctx.fillText(
-        "Deaths " + state.deaths + "   ·   Coins " + coins + "/" + state.totalCoins + "   ·   Time " + state.time.toFixed(1) + "s",
+        "Deaths " + state.deaths + "   ·   Spikes " + coins + "/" + state.totalCoins + "   ·   Time " + state.time.toFixed(1) + "s",
         VIEW_W / 2,
         VIEW_H / 2 + 10
       );
       ctx.font = "16px sans-serif";
       var inCampaign = state.slot !== null && state.slot !== undefined;
-      var hint = hasNextLevel()
+      var hint = beatBrain
+        ? (inCampaign ? "John Henry walks free. A new world has opened above: Heaven. Press Enter to climb." : "John Henry walks free.  ·  R to play again  ·  Esc for the menu")
+        : hasNextLevel()
         ? "Press Enter for the next level  ·  R to play again  ·  Esc for the menu"
         : inCampaign
-        ? "You smashed every data center! Press Enter for the menu  ·  R to play again"
+        ? "You finished the whole game! Press Enter for the menu  ·  R to play again"
         : "Press R to play again  ·  Esc for the menu";
       ctx.fillText(hint, VIEW_W / 2, VIEW_H / 2 + 42);
     }
@@ -461,7 +501,7 @@
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffd54f";
     ctx.font = "bold 18px sans-serif";
-    ctx.fillText((card.world >= 0 ? "WORLD " + (card.world + 1) + " " : "") + "BOSS", VIEW_W / 2, y + 30);
+    ctx.fillText(card.heading, VIEW_W / 2, y + 30);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 48px sans-serif";
     ctx.fillText(card.name.toUpperCase(), VIEW_W / 2 + (1 - slide) * 80, y + 75);
@@ -540,7 +580,11 @@
   }
 
   // The Level menu at the top: one group per world, then the extra levels.
-  (function () {
+  // (Built again when The Brain is beaten, because that unlocks the bonus world.)
+  function buildLevelSelect() {
+    var current = select.value;
+    var custom = select.querySelector('option[value="custom"]');
+    select.innerHTML = "";
     var groups = J.save.WORLDS.map(function (w) {
       var g = document.createElement("optgroup");
       g.label = w.name;
@@ -552,6 +596,7 @@
       return [];
     });
     J.builtInLevels.forEach(function (data, i) {
+      if (J.save.locked(data.name)) return; // the bonus world, before The Brain is beaten
       var opt = document.createElement("option");
       opt.value = String(i);
       opt.textContent = data.name || "Level " + (i + 1);
@@ -566,7 +611,10 @@
       if (g.children.length) select.appendChild(g);
     });
     if (extras.children.length) select.appendChild(extras);
-  })();
+    if (custom) select.appendChild(custom);
+    if (current) select.value = current;
+  }
+  buildLevelSelect();
 
   select.addEventListener("change", function () {
     if (select.value === "custom") return;
@@ -654,6 +702,8 @@
       menu.screen = "worldlevels";
       menu.world = item.index;
       menu.index = 0;
+    } else if (item.action === "locked") {
+      return; // the bonus world: nothing happens until it's unlocked
     } else if (item.action === "level") {
       playBuiltIn(item.index);
     } else if (item.action === "levels" || item.action === "controls") {

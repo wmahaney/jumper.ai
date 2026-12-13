@@ -85,6 +85,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         } else if (e.type === "servitor" && e.state !== "gone") {
           e.state = "gone";
           world.kills++;
+        } else if (e.type !== "boss" && e.onStomp && e.state === "alive") {
+          // Every other robot (throwers, stompers, buzz bits, drones, hoppers...): wrecked the same
+          // way as if John Henry had stomped it.
+          e.onStomp(world, null);
         }
       });
     }
