@@ -1816,7 +1816,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   }
 
   // The world bosses. PLACEHOLDER art: one simple drawing per boss, each in a 2 x 2 tile box.
-  // Which drawing is used comes from "look" in BOSSES (world.js). To replace one with real art,
+  // Which drawing is used comes from "look" in BOSSES (bosses.js). To replace one with real art,
   // change its function below (drawTechCeo, drawSteamDrill, ...).
   //   state: "walk", "windup" (shaking), "charge", "dizzy" (stars), "broken" (smoking wreck)
   //   flash: true while it is blinking after a hit

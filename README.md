@@ -188,8 +188,10 @@ The left and right edges of the level are invisible walls.
 | `js/title.js` | The title menu, save file menu and story screen |
 | `js/save.js` | The three save files, and the five worlds and their levels in order (`WORLDS`) |
 | `js/input.js` | Keyboard controls |
-| `js/world.js` | The obstacles and enemies: how each one moves and when it hurts. Their timing and speed numbers are at the top. Also hearts and the shared "one step of play" (`playStep`) |
-| `js/bosses.js` | The five boss fights, plus the newer enemies and obstacles: drones, GPU throwers, stompers, buzz bits, falling trees, gears, lights out, switches and oncoming trains. The numbers are in `BOSS_NUMBERS` and friends at the top |
+| `js/world.js` | The simple obstacles (flame jets, fire bars, moving platforms, crumbling blocks, crushers): how each one moves and when it hurts. Their timing and speed numbers are at the top. Also hearts and the shared "one step of play" (`playStep`) |
+| `js/enemies/` | The regular enemies, one file each: `sweeper.js` (sweeper bot), `servitor.js`, `throwers.js` (GPU thrower, spike thrower, hammer chucker), `stomper.js` and `buzzbit.js`. `shared.js` has what they share: the things they throw ("shots") and their numbers (`NUMBERS`). A new enemy goes here as a new file, with a script line in `index.html` and `editor.html` |
+| `js/hazards.js` | The bigger hazards of the later worlds: oncoming trains, falling trees, gears and the lights going out |
+| `js/bosses.js` | The five boss fights and their helpers (drones, tentacles, switches). The numbers are in `BOSS_NUMBERS` at the top |
 | `js/game.js` | The game loop, camera, coins, checkpoints, goal, and death and respawn |
 | `js/editor.js` | The level editor |
 | `levels/` | Built-in levels. The main game's are named after their world, e.g. `w2-3-midnight-express.js` |

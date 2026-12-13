@@ -1,6 +1,8 @@
 // world.js
 // The obstacles that move or change during play: flame jets, fire bars, moving platforms,
-// crumbling blocks, crushers and AI robot enemies.
+// crumbling blocks and crushers. This file also runs the world: it keeps the list of
+// everything in a level, the hearts, and one step of play (playStep).
+// The robot enemies are in js/enemies/, the bigger hazards in hazards.js, the bosses in bosses.js.
 //
 // Each obstacle is an "entity": a small object that remembers its own state
 // (where it is, whether it is on or off...) and has these functions:
@@ -281,142 +283,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return this.state === "falling" && overlaps(p, this);
   };
 
-  // ---------- Sweeper bot ----------
-  // Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it.
-  function Enemy(o) {
-    var c = OBSTACLES.enemy;
-    this.type = "enemy";
-    this.w = c.width;
-    this.h = c.height;
-    this.x = o.x * T() + (T() - this.w) / 2;
-    this.y = (o.y + 1) * T() - this.h;
-    this.vx = -c.speed;
-    this.vy = 0;
-    this.onGround = false;
-    this.state = "alive"; // alive -> squashed -> gone
-    this.timer = 0;
-  }
-  Enemy.prototype.update = function (dt, world) {
-    var c = OBSTACLES.enemy;
-    if (this.state === "squashed") {
-      this.timer -= dt;
-      if (this.timer <= 0) this.state = "gone";
-      return;
-    }
-    if (this.state !== "alive") return;
-    var level = world.level;
-    var s = T();
-    var dir = this.vx < 0 ? -1 : 1;
-    this.vy = Math.min(this.vy + Jumper.config.physics.gravity * dt, Jumper.config.physics.maxFallSpeed);
-    var solids = world.solidsExcept(this);
-    var hitWall = Jumper.physics.moveX(this, level, dt, solids);
-    this.vx = dir * c.speed;
-    var landing = Jumper.physics.moveY(this, level, dt, false, solids);
-    this.onGround = !!(landing.tile || landing.solid);
-    if (hitWall) {
-      this.vx = -this.vx;
-    } else if (this.onGround) {
-      // Turn around at a ledge: is there ground just ahead of our front foot?
-      var footX = dir > 0 ? this.x + this.w + 1 : this.x - 1;
-      var tx = Math.floor(footX / s);
-      var ty = Math.floor((this.y + this.h + 1) / s);
-      var t = Jumper.tiles.get(Jumper.level.getTile(level, tx, ty));
-      var groundAhead = t.solid || t.oneWay;
-      if (!groundAhead && landing.solid) groundAhead = footX >= landing.solid.x && footX <= landing.solid.x + landing.solid.w;
-      if (!groundAhead) this.vx = -this.vx;
-    }
-    if (this.y > level.height * s + 64) this.state = "gone";
-  };
-  Enemy.prototype.solid = function () {
-    return null;
-  };
-  // Touching the enemy hurts, unless you land on its head (handled in World.interact).
-  Enemy.prototype.hurts = function (p) {
-    return this.state === "alive" && overlaps(p, this);
-  };
-
-  // ---------- Servitor ----------
-  // A taller robot. Stomp it and it folds up and powers down (stunned) for a few seconds.
-  // Touch a stunned servitor from the side to kick it: it slides along the ground,
-  // wrecking every robot it hits and bouncing off walls. A sliding servitor is dangerous to you too,
-  // so jump on it to stop it. If you leave a stunned servitor alone, it reboots and walks again.
-  function Servitor(o) {
-    var c = OBSTACLES.servitor;
-    this.type = "servitor";
-    this.w = c.width;
-    this.h = c.height;
-    this.x = o.x * T() + (T() - this.w) / 2;
-    this.y = (o.y + 1) * T() - this.h;
-    this.vx = -c.speed;
-    this.vy = 0;
-    this.state = "walking"; // walking -> stunned -> sliding (or back to walking) ... -> gone
-    this.timer = 0;
-    this.graceTimer = 0; // right after a kick, the slide can't hurt you
-  }
-  Servitor.prototype.setHeight = function (h) {
-    var bottom = this.y + this.h;
-    this.h = h;
-    this.y = bottom - h;
-  };
-  Servitor.prototype.stun = function () {
-    this.state = "stunned";
-    this.timer = OBSTACLES.servitor.stunTime;
-    this.vx = 0;
-    this.setHeight(OBSTACLES.servitor.stunnedHeight);
-  };
-  Servitor.prototype.kick = function (dir) {
-    this.state = "sliding";
-    this.vx = dir * OBSTACLES.servitor.slideSpeed;
-    this.graceTimer = OBSTACLES.servitor.kickGrace;
-  };
-  Servitor.prototype.update = function (dt, world) {
-    var c = OBSTACLES.servitor;
-    if (this.state === "gone") return;
-    this.graceTimer = Math.max(0, this.graceTimer - dt);
-    if (this.state === "stunned") {
-      this.timer -= dt;
-      if (this.timer <= 0) {
-        this.state = "walking";
-        this.setHeight(c.height);
-        this.vx = -c.speed;
-      }
-    }
-    var level = world.level;
-    var dir = this.vx < 0 ? -1 : 1;
-    var speed = Math.abs(this.vx);
-    this.vy = Math.min(this.vy + Jumper.config.physics.gravity * dt, Jumper.config.physics.maxFallSpeed);
-    var solids = world.solidsExcept(this);
-    var hitWall = Jumper.physics.moveX(this, level, dt, solids);
-    this.vx = dir * speed;
-    var landing = Jumper.physics.moveY(this, level, dt, false, solids);
-    if (hitWall) this.vx = -this.vx;
-    else if (this.state === "walking" && (landing.tile || landing.solid) && !groundAhead(this, level, dir, landing)) this.vx = -this.vx;
-
-    // A sliding servitor wrecks any robot it hits.
-    if (this.state === "sliding") {
-      var self = this;
-      world.entities.forEach(function (e) {
-        if (e === self || !overlaps(self, e)) return;
-        if (e.type === "enemy" && e.state === "alive") {
-          e.state = "squashed";
-          e.timer = 0.4;
-          world.kills++;
-        } else if (e.type === "servitor" && e.state !== "gone") {
-          e.state = "gone";
-          world.kills++;
-        }
-      });
-    }
-    if (this.y > level.height * T() + 64) this.state = "gone";
-  };
-  Servitor.prototype.solid = function () {
-    return null;
-  };
-  Servitor.prototype.hurts = function (p) {
-    if (this.state === "gone" || !overlaps(p, this)) return false;
-    return true; // world.interact decides between stomp, kick and getting hurt
-  };
-
   // Is there ground just ahead of a walker's front foot? (So it can turn around at ledges.)
   function groundAhead(body, level, dir, landing) {
     var s = T();
@@ -432,9 +298,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     platform: Platform,
     crumble: Crumble,
     crusher: Crusher,
-    enemy: Enemy,
-    servitor: Servitor,
-    // bosses.js adds the bosses and the things they throw (drones, shots, tentacles...) here.
+    // The enemies (js/enemies/), the bigger hazards (hazards.js) and the bosses (bosses.js) add themselves here.
   };
 
   // ---------- The world: all entities together ----------
