@@ -31,7 +31,7 @@ That's it. There is nothing to install and no build step. Any modern browser wor
 | Back to the title menu | Esc |
 | Debug view (hitbox and physics numbers) | F3 or ` |
 
-John Henry **speeds up the longer he keeps running** the same way (from a run to a sprint in about a second and a half).
+John Henry **speeds up the longer he keeps running** the same way (from a run to a sprint in about a second and a half). Jumping never costs him that speed: the build-up carries on in the air, and he falls a little slower than he rises.
 Stopping, turning around or hitting a wall resets it. A sprinting jump goes much further than a running one.
 
 ### The worlds
