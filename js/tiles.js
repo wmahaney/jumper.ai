@@ -53,6 +53,8 @@ Jumper.objectTypes = {
   enemy: { name: "Sweeper bot", obstacle: true }, // rolls back and forth; jump on it to defeat it
   servitor: { name: "Servitor", obstacle: true }, // stomp to stun it, then kick it into other robots
   gputhrower: { name: "GPU thrower", obstacle: true }, // lobs graphics cards at you in an arc; stomp it
+  spikethrower: { name: "Spike thrower", obstacle: true }, // throws rail spikes fast and flat; stomp it
+  hammerthrower: { name: "Hammer chucker", obstacle: true }, // lobs hammers high in an arc at where you stand; stomp it
   stomper: { name: "Stomper", obstacle: true }, // jumps and slams down, sending shockwaves along the floor; stomp it
   buzzbit: { name: "Buzz bit", obstacle: true, hasPath: true }, // a drone with a saw blade, flies along its path; stomp the drone on top
   fallingtree: { name: "Falling tree", obstacle: true, hasDir: true }, // topples left or right when you get close; then it's a log

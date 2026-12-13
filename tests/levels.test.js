@@ -368,3 +368,52 @@ test("lights out: it gets dark past the marker and light again past a lights-on"
   run(world, p, 3);
   assert.ok(world.dark < 0.1, "light again");
 });
+
+// ---------- World 2's rail gang ----------
+
+test("spike thrower throws rail spikes fast and flat, in a shallow arc", () => {
+  const world = strip([{ type: "spikethrower", x: 14, y: 6 }]);
+  const p = J.physics.createPlayer(6 * T, 6 * T);
+  let spike = null;
+  for (let i = 0; i < 60 * 4 && !spike; i++) {
+    world.update(DT, p);
+    spike = world.entities.find((e) => e.look === "spike");
+  }
+  assert.ok(spike, "it throws a spike");
+  assert.ok(spike.vx < -250, "fast, toward the player");
+  assert.ok(spike.vy < 0 && spike.gravity > 0, "rises a little then drops: an arc");
+  assert.ok(Math.abs(spike.vy) < Math.abs(spike.vx), "flatter than it is high");
+});
+
+test("hammer chucker lobs hammers high so they come down on the player", () => {
+  const world = strip([{ type: "hammerthrower", x: 16, y: 6 }]);
+  const thrower = world.entities.find((e) => e.type === "hammerthrower");
+  const p = J.physics.createPlayer(8 * T, 0);
+  p.y = 7 * T - p.h;
+  let hammer = null;
+  for (let i = 0; i < 60 * 4 && !hammer; i++) {
+    world.update(DT, p);
+    hammer = world.entities.find((e) => e.look === "hammer");
+  }
+  assert.ok(hammer, "it throws a hammer");
+  assert.ok(hammer.vy < -500 && hammer.gravity > 0, "thrown high: a parabola");
+  let top = hammer.y,
+    hit = false;
+  for (let i = 0; i < 60 * 3 && hammer.state === "alive"; i++) {
+    world.update(DT, p);
+    top = Math.min(top, hammer.y);
+    if (hammer.hurts(p)) hit = true;
+  }
+  assert.ok(top < thrower.y - 2 * T, "it arcs well above the thrower");
+  assert.ok(hit, "and lands on a player who stands still");
+  const above = onTopOf(thrower);
+  assert.ok(thrower.canBeStomped(above, world), "it can be stomped");
+});
+
+test("World 2's levels have the rail gang in them", () => {
+  const types = (prefix) => J.level.fromJSON(J.builtInLevels.find((l) => l.name.startsWith(prefix))).objects.map((o) => o.type);
+  ["2-1", "2-2", "2-3"].forEach((n) => {
+    const t = types(n);
+    assert.ok(t.includes("spikethrower") || t.includes("hammerthrower"), n);
+  });
+});

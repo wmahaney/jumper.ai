@@ -293,6 +293,10 @@
     var x = p.x + p.w / 2 - VIEW_W / 2;
     if (state.world && state.world.scroll) x = state.world.scroll.x; // the screen scrolls by itself
     var y = p.y + p.h / 2 - VIEW_H / 2;
+    // Some boss fights hold the camera still so you can see the whole arena (The Network's top floor).
+    var boss = state.world && state.world.boss;
+    var fixedY = boss && boss.cameraY ? boss.cameraY() : null;
+    if (fixedY !== null && !state.ending) y = fixedY;
     x = lw <= VIEW_W ? (lw - VIEW_W) / 2 : Math.max(0, Math.min(x, lw - VIEW_W));
     y = lh <= VIEW_H ? lh - VIEW_H : Math.max(0, Math.min(y, lh - VIEW_H));
     return { x: x, y: y };

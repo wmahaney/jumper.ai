@@ -160,7 +160,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       tiles: {
         "#": { fill: "#5a3d2b", top: "#8a6a45" }, // bare mud and sawdust
         B: { fill: "#77705c", line: "#4c4636" },
-        "-": { fill: "#a07850", line: "#6d4c35" }, // sawn plank
+        "-": { fill: "#6b4a2f", line: "#2e1d10" }, // dark sawn plank (stands out against the haze)
       },
       scenery: function (ctx, w, h, camX, camY, time) {
         drawJungleScenery(ctx, w, h, camX, camY, time, 2);
@@ -276,7 +276,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.lineTo(w, h * 0.625);
     ctx.stroke();
     if (stage === 0) drawRailYard(ctx, w, h, camX, time);
-    else drawTrackCrews(ctx, w, h, camX, time, stage);
+    else {
+      drawBackgroundTrains(ctx, w, h, camX, time, stage);
+      drawTrackCrews(ctx, w, h, camX, time, stage);
+    }
   }
 
   // Background for 1-1: an old rail yard.
@@ -385,6 +388,88 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.beginPath();
       ctx.arc(ex + 11 - ((time * 20) % 30), ey - 38 - ((time * 10) % 15), 6, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  // A freight train rolling along a far-off track: an engine with a smokestack and a line of cars.
+  // x = the front of the engine, y = the top of the rails, dir = 1 moving right, -1 moving left.
+  function drawDistantTrain(ctx, x, y, cars, dir, time, k) {
+    k = k || 1;
+    var carW = 58 * k,
+      carH = 22 * k,
+      gapW = 5 * k;
+    function wheels(cx) {
+      ctx.fillStyle = "#1f1a18";
+      ctx.beginPath();
+      ctx.arc(cx + 10 * k, y - 3 * k, 4 * k, 0, Math.PI * 2);
+      ctx.arc(cx + carW - 10 * k, y - 3 * k, 4 * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // the engine: boiler, cab with a glowing robot eye, stack, cowcatcher
+    var ex = dir > 0 ? x - carW : x;
+    ctx.fillStyle = "#37474f";
+    ctx.fillRect(ex, y - carH - 4 * k, carW, carH);
+    var cabX = dir > 0 ? ex : ex + carW - 20 * k;
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(cabX, y - carH - 16 * k, 20 * k, 14 * k);
+    ctx.fillStyle = "#00e5ff";
+    ctx.fillRect(cabX + 5 * k, y - carH - 12 * k, 10 * k, 4 * k);
+    var stackX = dir > 0 ? ex + carW - 16 * k : ex + 8 * k;
+    ctx.fillStyle = "#263238";
+    ctx.fillRect(stackX, y - carH - 14 * k, 8 * k, 12 * k);
+    ctx.beginPath(); // cowcatcher
+    var nose = dir > 0 ? ex + carW : ex;
+    ctx.moveTo(nose, y - 14 * k);
+    ctx.lineTo(nose + dir * 10 * k, y - 2 * k);
+    ctx.lineTo(nose, y - 2 * k);
+    ctx.fill();
+    wheels(ex);
+    // smoke trailing behind the stack
+    for (var puff = 0; puff < 5; puff++) {
+      var age = (time * 1.2 + puff / 5) % 1;
+      ctx.fillStyle = "rgba(230, 225, 215, " + 0.5 * (1 - age) + ")";
+      ctx.beginPath();
+      ctx.arc(stackX + 4 * k - dir * age * 70 * k, y - carH - 18 * k - age * 26 * k, (5 + age * 9) * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // the cars behind it
+    var colors = ["#8d4a32", "#5f6b4e", "#6d5a4a", "#7a3b2e"];
+    for (var c = 1; c <= cars; c++) {
+      var cx = ex - dir * c * (carW + gapW);
+      ctx.fillStyle = colors[c % colors.length];
+      if (c % 3 === 0) {
+        // a flatcar stacked with rails
+        ctx.fillRect(cx, y - 10 * k, carW, 6 * k);
+        ctx.fillStyle = "#9e9e9e";
+        for (var r = 0; r < 3; r++) ctx.fillRect(cx + 4 * k, y - (13 + r * 3) * k, carW - 8 * k, 2 * k);
+      } else {
+        ctx.fillRect(cx, y - carH - 4 * k, carW, carH);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+        ctx.fillRect(cx + carW / 2 - 7 * k, y - carH - 1 * k, 14 * k, carH - 5 * k);
+      }
+      ctx.fillStyle = "#1f1a18";
+      ctx.fillRect(cx + (dir > 0 ? carW : -gapW), y - 9 * k, gapW, 2 * k); // coupling
+      wheels(cx);
+    }
+  }
+
+  // The trains that roll through the backgrounds of 1-2 and 1-3 (more of them in 1-3).
+  function drawBackgroundTrains(ctx, w, h, camX, time, stage) {
+    // a far line across the middle distance, with its own rails
+    var farY = h * 0.66;
+    ctx.fillStyle = "rgba(80, 55, 40, 0.8)";
+    ctx.fillRect(0, farY, w, 2);
+    var span = w + 700;
+    var fx = ((time * 45 - camX * 0.15 + 620) % span + span) % span - 100; // (+620: already in view when the level starts)
+    drawDistantTrain(ctx, fx, farY, stage === 1 ? 6 : 8, 1, time, 0.75);
+    if (stage === 2) {
+      // a second, nearer train coming the other way on the new line
+      var nearY = h * 0.735;
+      ctx.fillStyle = "rgba(70, 48, 36, 0.9)";
+      ctx.fillRect(0, nearY, w, 2);
+      var nspan = w + 800;
+      var nx = w + 100 - (((time * 70 + camX * 0.22 + 500) % nspan) + nspan) % nspan;
+      drawDistantTrain(ctx, nx, nearY, 6, -1, time, 0.85);
     }
   }
 
@@ -1400,6 +1485,151 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(eyeX, y + 5 * k, 6 * k, 2 * k);
   }
 
+  // ---------- World 1: rail-worker robots ----------
+  // In the desert the robots are dressed as a rail gang: a striped engineer's cap, a red neckerchief
+  // and a denim bib bolted on. They're still all machine underneath: treads, visor, antenna, rivets.
+  function drawEngineerCap(ctx, x, y, w, k) {
+    ctx.fillStyle = "#3f5f8a";
+    ctx.fillRect(x, y, w, 5 * k);
+    ctx.fillStyle = "#e8eef5";
+    for (var st = 1.5 * k; st < w - k; st += 3.5 * k) ctx.fillRect(x + st, y, 1.2 * k, 5 * k); // hickory stripes
+    ctx.fillStyle = "#2c4466";
+    ctx.fillRect(x - 1 * k, y + 4 * k, w + 2 * k, 1.5 * k); // band
+  }
+
+  function drawRailBot(ctx, x, y, w, h, facing, squashed, time) {
+    var k = w / 26;
+    drawEnemyBody(ctx, x, y, w, h, facing, squashed, time);
+    if (squashed) {
+      ctx.fillStyle = "#3f5f8a"; // the cap lands on the wreck
+      ctx.fillRect(x + w / 2 - 5 * k, y + h - 13 * k, 10 * k, 3 * k);
+      return;
+    }
+    // denim bib riveted to the chassis
+    ctx.fillStyle = "#4a6fa5";
+    ctx.fillRect(x + 6 * k, y + 14 * k, w - 12 * k, h - 22 * k);
+    ctx.fillStyle = "#c9d3de";
+    ctx.fillRect(x + 6.5 * k, y + 14.5 * k, 1.5 * k, 1.5 * k);
+    ctx.fillRect(x + w - 8 * k, y + 14.5 * k, 1.5 * k, 1.5 * k);
+    // red neckerchief under the visor
+    ctx.fillStyle = "#c62828";
+    ctx.beginPath();
+    ctx.moveTo(x + 4 * k, y + 14 * k);
+    ctx.lineTo(x + w - 4 * k, y + 14 * k);
+    ctx.lineTo(x + w / 2, y + 18 * k);
+    ctx.fill();
+    // cap (the antenna pokes through the top)
+    drawEngineerCap(ctx, x + 4 * k, y + 2.5 * k, w - 8 * k, k);
+    ctx.fillStyle = "#2c4466";
+    ctx.fillRect(facing < 0 ? x + 1 * k : x + w - 6 * k, y + 6.5 * k, 5 * k, 1.5 * k); // brim
+  }
+
+  function drawRailServitor(ctx, x, y, w, h, facing, state, time) {
+    drawServitor(ctx, x, y, w, h, facing, state, time);
+    var k = w / 24;
+    if (state === "stunned" || state === "sliding") {
+      drawEngineerCap(ctx, x + 3 * k, y - 4 * k, w - 6 * k, k);
+      return;
+    }
+    // denim overalls: bib and straps over the steel body
+    ctx.fillStyle = "#4a6fa5";
+    ctx.fillRect(x + 6 * k, y + 13 * k, 12 * k, 10 * k);
+    ctx.fillRect(x + 6 * k, y + 10 * k, 2 * k, 4 * k);
+    ctx.fillRect(x + 16 * k, y + 10 * k, 2 * k, 4 * k);
+    ctx.fillStyle = "#c9d3de";
+    ctx.fillRect(x + 6.3 * k, y + 13.3 * k, 1.4 * k, 1.4 * k);
+    ctx.fillRect(x + 16.3 * k, y + 13.3 * k, 1.4 * k, 1.4 * k);
+    // cap on the dome, brim forward
+    drawEngineerCap(ctx, x + 5 * k, y + 0.5 * k, 14 * k, k);
+    ctx.fillStyle = "#2c4466";
+    ctx.fillRect(facing < 0 ? x + 1 * k : x + 18 * k, y + 4.5 * k, 5 * k, 1.5 * k);
+    // a track wrench in its hand
+    var hx = facing < 0 ? x - 2 * k : x + w - 2 * k;
+    ctx.fillStyle = "#9aa5ad";
+    ctx.fillRect(hx, y + 20 * k, 4 * k, 2 * k);
+    ctx.fillRect(hx + (facing < 0 ? -2 * k : 4 * k), y + 18.5 * k, 2 * k, 5 * k);
+  }
+
+  // ---------- World 2: the rail gang's throwers ----------
+  // Spike thrower: a squat rust-red robot with a belt of rail spikes across its chest.
+  function drawSpikeThrower(ctx, x, y, w, h, facing, time, throwing, squashed) {
+    if (squashed) {
+      ctx.fillStyle = "#6d3b2a";
+      ctx.fillRect(x - 2, y + h - 8, w + 4, 8);
+      return;
+    }
+    ctx.fillStyle = "#3e2723"; // treads
+    ctx.fillRect(x, y + h - 6, w, 6);
+    ctx.fillStyle = "#8d4a32"; // body
+    ctx.fillRect(x + 2, y + 8, w - 4, h - 14);
+    ctx.fillStyle = "#5d2f20";
+    ctx.fillRect(x + 2, y + 8, w - 4, 4);
+    ctx.fillStyle = "#212121"; // visor
+    ctx.fillRect(x + 5, y + 2, w - 10, 7);
+    ctx.fillStyle = "#ffab00";
+    ctx.fillRect(facing < 0 ? x + 6 : x + w - 12, y + 4, 6, 3);
+    // the belt of spikes
+    ctx.fillStyle = "#4e342e";
+    ctx.fillRect(x + 2, y + 15, w - 4, 3);
+    ctx.fillStyle = "#b0bec5";
+    for (var i = 0; i < 4; i++) ctx.fillRect(x + 5 + i * 6, y + 13, 2, 8);
+    // throwing arm: back (holding a spike) or flung forward
+    ctx.fillStyle = "#6d3b2a";
+    if (throwing) ctx.fillRect(facing < 0 ? x - 8 : x + w, y + 9, 8, 3);
+    else {
+      ctx.fillRect(facing < 0 ? x + w - 2 : x - 3, y + 3, 4, 9);
+      ctx.fillStyle = "#b0bec5";
+      ctx.fillRect(facing < 0 ? x + w - 1 : x - 2, y - 5, 2, 9);
+      ctx.fillRect(facing < 0 ? x + w - 2 : x - 3, y - 6, 4, 2);
+    }
+  }
+
+  // Hammer chucker: a tall, broad-shouldered robot that winds up and lobs hammers.
+  function drawHammerThrower(ctx, x, y, w, h, facing, time, throwing, squashed) {
+    if (squashed) {
+      ctx.fillStyle = "#455a64";
+      ctx.fillRect(x - 2, y + h - 8, w + 4, 8);
+      return;
+    }
+    ctx.fillStyle = "#37474f"; // legs
+    ctx.fillRect(x + 5, y + h - 8, 6, 8);
+    ctx.fillRect(x + w - 11, y + h - 8, 6, 8);
+    ctx.fillStyle = "#607d8b"; // barrel chest
+    ctx.fillRect(x + 1, y + 9, w - 2, h - 17);
+    ctx.fillStyle = "#455a64";
+    ctx.fillRect(x - 2, y + 8, w + 4, 5); // shoulders
+    ctx.fillStyle = "#ffab00"; // boiler gauge
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + 17, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#263238"; // head
+    ctx.fillRect(x + 7, y, w - 14, 9);
+    ctx.fillStyle = "#ff1744";
+    ctx.fillRect(facing < 0 ? x + 8 : x + w - 13, y + 3, 5, 2);
+    // the arm: raised with a hammer, or swung down after the throw
+    var ax = facing < 0 ? x + w - 1 : x - 3;
+    ctx.fillStyle = "#455a64";
+    if (throwing) ctx.fillRect(facing < 0 ? x - 7 : x + w + 3, y + 10, 4, 10);
+    else {
+      ctx.fillRect(ax, y - 2, 4, 12);
+      drawHammerShape(ctx, ax + 2, y - 6, Math.sin(time * 5) * 0.2, 1);
+    }
+  }
+
+  // A sledgehammer seen side-on, centred at (cx, cy), turned by angle.
+  function drawHammerShape(ctx, cx, cy, angle, k) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#8d6e63";
+    ctx.fillRect(-1.5 * k, -3 * k, 3 * k, 13 * k); // handle
+    ctx.fillStyle = "#b0bec5";
+    ctx.fillRect(-7 * k, -8 * k, 14 * k, 7 * k); // head
+    ctx.fillStyle = "#78909c";
+    ctx.fillRect(-7 * k, -8 * k, 3 * k, 7 * k);
+    ctx.restore();
+  }
+
   // ---------- World 3: lumberjack robots ----------
   // In the jungle the robots dress for the job: red flannel plaid, a knit cap or hard hat,
   // and an axe or chainsaw instead of a brush. Same robots underneath, same rules.
@@ -1544,6 +1774,14 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var gw = (28 / 32) * s,
         gh = (24 / 32) * s;
       drawGpuThrower(ctx, x + (s - gw) / 2, y + s - gh, gw, gh, -1, 0, false, false);
+    } else if (type === "spikethrower" || type === "hammerthrower") {
+      var rw = (28 / 32) * s,
+        rh = (30 / 32) * s;
+      ctx.save();
+      ctx.translate(x + (s - rw) / 2, y + s - rh);
+      ctx.scale(s / 32, s / 32);
+      (type === "spikethrower" ? drawSpikeThrower : drawHammerThrower)(ctx, 0, 0, 28, 30, -1, 0, false, false);
+      ctx.restore();
     } else if (type === "stomper") {
       var tw = (30 / 32) * s,
         th = (30 / 32) * s;
@@ -1856,6 +2094,23 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fill();
       ctx.fillStyle = Math.floor(time * 20) % 2 ? "#ffab00" : "#ff6d00";
       ctx.fillRect(x + e.w, y + 2, 8, e.h - 4);
+    } else if (e.look === "spike") {
+      // a rail spike flying point-first along its path
+      ctx.save();
+      ctx.translate(x + e.w / 2, y + e.h / 2);
+      ctx.rotate(Math.atan2(e.vy, e.vx));
+      ctx.fillStyle = "#b0bec5";
+      ctx.fillRect(-9, -1.5, 14, 3);
+      ctx.beginPath();
+      ctx.moveTo(5, -2.5);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = "#78909c";
+      ctx.fillRect(-10, -3.5, 3, 7); // the head
+      ctx.restore();
+    } else if (e.look === "hammer") {
+      drawHammerShape(ctx, x + e.w / 2, y + e.h / 2, e.spin * (e.vx < 0 ? -1 : 1), 1);
     } else if (e.look === "gpu") {
       // a graphics card: green board, a black cooler with two fans, gold contacts
       ctx.save();
@@ -2078,6 +2333,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return !!(world && world.level && /^jungle/.test(world.level.theme));
   }
 
+  // World 1's robots are dressed as a rail gang.
+  function railGang(world) {
+    return !!(world && world.level && /^desert/.test(world.level.theme));
+  }
+
   function drawEntity(ctx, e, view, world) {
     var vx = view.x,
       vy = view.y,
@@ -2121,10 +2381,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       drawCrusherBody(ctx, e.x - vx + shake, e.y - vy, e.w, e.h);
     } else if (e.type === "enemy") {
       if (e.state === "gone") return;
-      (lumberjacks(world) ? drawLumberBot : drawEnemyBody)(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state === "squashed", time);
+      (lumberjacks(world) ? drawLumberBot : railGang(world) ? drawRailBot : drawEnemyBody)(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state === "squashed", time);
     } else if (e.type === "servitor") {
       if (e.state === "gone") return;
-      (lumberjacks(world) ? drawLumberServitor : drawServitor)(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state, time);
+      (lumberjacks(world) ? drawLumberServitor : railGang(world) ? drawRailServitor : drawServitor)(ctx, e.x - vx, e.y - vy, e.w, e.h, e.vx < 0 ? -1 : 1, e.state, time);
     } else if (e.type === "boss") {
       drawBossEntity(ctx, e, view, time);
     } else if (e.type === "shot") {
@@ -2155,6 +2415,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       drawSwitch(ctx, e.x - vx, e.y - vy, e.w, e.h, e.state === "on");
     } else if (e.type === "gputhrower") {
       if (e.state !== "gone") drawGpuThrower(ctx, e.x - vx, e.y - vy, e.w, e.h, e.facing, time, e.throwAnim > 0, e.state === "squashed");
+    } else if (e.type === "spikethrower") {
+      if (e.state !== "gone") drawSpikeThrower(ctx, e.x - vx, e.y - vy, e.w, e.h, e.facing, time, e.throwAnim > 0, e.state === "squashed");
+    } else if (e.type === "hammerthrower") {
+      if (e.state !== "gone") drawHammerThrower(ctx, e.x - vx, e.y - vy, e.w, e.h, e.facing, time, e.throwAnim > 0, e.state === "squashed");
     } else if (e.type === "stomper") {
       if (e.state !== "gone") drawStomper(ctx, e.x - vx, e.y - vy, e.w, e.h, time, e.squat, e.state === "squashed");
     } else if (e.type === "fallingtree") {
@@ -2270,7 +2534,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var ex = e.x - view.x,
         ey = e.y - view.y;
       if (ex < -60 || ex > view.w + 60 || ey < -60 || ey > view.h + 60) return;
-      if (e.type === "enemy" || e.type === "servitor" || e.type === "gputhrower" || e.type === "stomper" || e.type === "buzzbit" || e.type === "drone") {
+      if (e.type === "enemy" || e.type === "servitor" || e.type === "gputhrower" || e.type === "spikethrower" || e.type === "hammerthrower" || e.type === "stomper" || e.type === "buzzbit" || e.type === "drone") {
         ctx.fillStyle = "rgba(255, 30, 60, " + d + ")";
         ctx.fillRect(ex + e.w / 2 - 4, ey + 8, 8, 3);
       } else if (e.type === "firebar") {

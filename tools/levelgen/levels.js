@@ -171,10 +171,11 @@ function arenaLevel(name, theme, file, blurb) {
   l.cp(66, 14).serv(72, 14);
   l.row(80, 12, "---------").o("train", 82, 14).o("train", 87, 14); // two trains in a row
   l.coins(81, 10, 7).cp(96, 14);
-  l.enemy(112, 14).enemy(116, 14);
+  l.row(98, 12, "----"); // a second chance if you left the last platform too early
+  l.o("spikethrower", 115, 14);
   l.row(124, 12, "---").o("train", 125, 14); // a small platform
   l.row(136, 12, "----").row(141, 9, "---").o("train", 138, 14).coins(141, 8, 3);
-  l.cp(146, 14).serv(158, 14);
+  l.cp(146, 14).o("hammerthrower", 158, 14);
   l.row(166, 12, "-----").o("train", 168, 14);
   l.finish(182, 15);
   L.push(l);
@@ -190,11 +191,11 @@ function arenaLevel(name, theme, file, blurb) {
   car(27, 38, 13).coins(29, 10, 4).enemy(34, 12);
   car(41, 52, 14).serv(45, 13).enemy(49, 13);
   car(55, 66, 12).cp(57, 11).jet(62, 11, "up");
-  car(69, 80, 13).enemy(72, 12).enemy(77, 12);
+  car(69, 80, 13).enemy(72, 12).o("hammerthrower", 78, 12);
   car(83, 94, 12).crumbles(87, 89, 11);
   car(97, 108, 14).jet(101, 13, "up").jet(105, 13, "up");
   car(111, 122, 12).cp(113, 11).serv(118, 11);
-  car(126, 137, 13).enemy(129, 12).enemy(134, 12);
+  car(126, 137, 13).o("spikethrower", 134, 12);
   car(140, 151, 12).row(144, 8, "vv");
   car(154, 165, 13).cp(156, 12).enemy(161, 12);
   car(168, 199, 11).box(190, 9, 191, 10, "B"); // the locomotive
@@ -214,12 +215,12 @@ function arenaLevel(name, theme, file, blurb) {
   car(12, 23, 12).enemy(18, 11).coins(14, 9, 3);
   car(26, 37, 14).serv(30, 13).enemy(34, 13); // flatcar
   car(41, 50, 13).jet(46, 12, "up"); // tank car with a steam vent
-  car(53, 64, 12).cp(55, 11).enemy(59, 11).enemy(62, 11);
+  car(53, 64, 12).cp(55, 11).enemy(59, 11).o("spikethrower", 63, 11);
   car(68, 79, 14).crumbles(71, 73, 13).row(76, 13, "^^"); // flatcar with loose crates and scrap
   car(83, 94, 12).row(88, 8, "vvv"); // boxcar under hanging chains
   car(97, 108, 14).box(97, 12, 97, 13, "B").box(108, 12, 108, 13, "B").row(98, 13, "FFFFFFFFFF"); // gondola full of burning coal
   l.row(100, 10, "--").row(104, 10, "--").coins(100, 9, 2).coins(104, 9, 2);
-  car(111, 122, 12).cp(113, 11).serv(117, 11).enemy(120, 11);
+  car(111, 122, 12).cp(113, 11).serv(117, 11).o("hammerthrower", 120, 11);
   car(126, 137, 13).jet(130, 12, "up").jet(134, 12, "up");
   car(141, 152, 12).o("firebar", 147, 8);
   car(155, 166, 13).enemy(159, 12).enemy(163, 12).cp(156, 12); // coal tender
