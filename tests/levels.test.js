@@ -175,8 +175,11 @@ test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats 
   assert.ok(!boss.canBeStomped(p, world), "invincible while it has fuel");
   assert.ok(world.entities.filter((e) => e.type === "buzzbit").length >= 2, "saw drones patrol the arena");
   assert.ok(world.entities.some((e) => e.look === "log"), "it throws trees");
+  assert.ok(boss.saws >= 2, "saw blades fly across the arena");
+  assert.ok(world.entities.some((e) => e.type === "buzzbit" && e.fromBoss), "it pops out buzz drones");
   run(world, bystander(world), 40, () => boss.state === "empty");
   assert.equal(boss.state, "empty");
+  assert.ok(!world.entities.some((e) => e.type === "buzzbit" && e.fromBoss && e.state === "alive"), "its drones drop when the fuel runs out");
   run(world, bystander(world), 2);
   const q = onTopOf(boss);
   assert.ok(boss.canBeStomped(q, world));
@@ -642,7 +645,7 @@ test("hopper hops toward you; ram bot warns then charges; turret glows then fire
 
 // ---------- The Brain and SatAIn ----------
 
-test("The Brain: switches break the tube, two stomps start the meltdown, reaching the end marker wins", () => {
+test("The Brain: switches break the tube, three stomps start the meltdown, reaching the end marker wins", () => {
   const world = bossWorld("6-1");
   const boss = world.boss;
   assert.equal(boss.look, "brain");
@@ -669,7 +672,8 @@ test("The Brain: switches break the tube, two stomps start the meltdown, reachin
     if (world.entities.some((e) => e.look === "missile")) missile = true;
   }
   assert.ok(crossed && missile, "phase 2: missiles, and drones crossing the room");
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
+    assert.equal(boss.phase, 2, "still flying after " + i + " stomps");
     boss.hurtTimer = 0;
     const q = onTopOf(boss);
     assert.ok(boss.canBeStomped(q, world));

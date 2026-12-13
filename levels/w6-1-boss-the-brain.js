@@ -1,5 +1,5 @@
 // 6-1: Boss - The Brain
-// The Brain: a long dark hallway, then the last machine. Step on 4 switches through its spiral of orbs to break its tube, stomp it twice as it flies around firing missiles, then outrun the meltdown to the end marker.
+// The Brain: a long dark hallway, then the last machine. Step on 4 switches through its spiral of orbs to break its tube, stomp it 3 times as it flies around firing missiles, then outrun the meltdown to the end marker.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).

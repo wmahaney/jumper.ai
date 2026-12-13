@@ -1,5 +1,5 @@
 // 3-4: Boss - The Clear-Cutter
-// The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol. It can't be hurt until its fuel runs out (40 seconds); then stomp it.
+// The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol, loose saw blades fly across the arena and it pops out more buzz drones. It can't be hurt until its fuel runs out (40 seconds); then stomp it.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
