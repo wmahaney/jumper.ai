@@ -252,16 +252,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       // Turning around also uses the braking strength, so changing direction feels snappy.
       var turning = p.vx !== 0 && Math.sign(p.vx) !== dir;
       // Speeding up: the longer you keep running the same way, the higher your top speed.
-      // The timer only counts up on the ground, and it keeps its value while you're in the air.
+      // The timer keeps counting in the air, so a jump never costs him the speed he has built up.
       if (turning) p.runTime = 0;
-      else if (p.onGround) p.runTime = Math.min(P.sprintTime, (p.runTime || 0) + dt);
+      else p.runTime = Math.min(P.sprintTime, (p.runTime || 0) + dt);
       var top = P.runSpeed + (P.sprintSpeed - P.runSpeed) * ((p.runTime || 0) / P.sprintTime);
       // Already going faster than the top speed (thrown by a boss, say): slow down gently, don't snap.
       var rate = Math.abs(p.vx) > top && !turning ? decel : turning ? accel + decel : accel;
       p.vx = approach(p.vx, dir * top, rate * dt);
       p.facing = dir;
     } else {
-      p.runTime = 0;
+      // Letting go in the air keeps the build-up (and nearly all the speed); only stopping on the ground loses it.
+      if (p.onGround) p.runTime = 0;
       p.vx = approach(p.vx, 0, decel * dt);
     }
 
@@ -283,7 +284,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
     // Floaty jumps: weaker gravity near the top of a jump while the jump key is held.
     var hanging = input.jump && !p.onGround && Math.abs(p.vy) < P.hangSpeed;
-    p.vy = Math.min(p.vy + P.gravity * (hanging ? P.hangGravity : 1) * dt, P.maxFallSpeed);
+    var pull = P.gravity * (hanging ? P.hangGravity : 1) * (p.vy > 0 ? P.fallGravity || 1 : 1);
+    p.vy = Math.min(p.vy + pull * dt, P.maxFallSpeed);
 
     // --- Steps 3 and 4: move and collide ------------------------------------
     var wasOnGround = p.onGround;
