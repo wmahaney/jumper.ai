@@ -7,8 +7,11 @@ const ROOT = path.join(__dirname, "..");
 
 // Load the game code and every built-in level listed in index.html, in the same order as the browser.
 function loadGame() {
-  for (const f of ["config.js", "tiles.js", "level.js", "physics.js", "world.js", "bosses.js", "save.js"]) {
-    require(path.join(ROOT, "js", f));
+  // Every js/ file index.html loads, in the same order, except the ones that need a browser page.
+  const needsPage = ["input.js", "render.js", "title.js", "game.js"];
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  for (const m of html.matchAll(/<script src="(js\/[^"]+)"/g)) {
+    if (!needsPage.includes(path.basename(m[1]))) require(path.join(ROOT, m[1]));
   }
   const J = globalThis.Jumper;
   if (!J._levelsLoaded) {
