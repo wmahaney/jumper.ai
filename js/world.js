@@ -25,12 +25,12 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   var OBSTACLES = {
     flameJet: { length: 3, period: 3.0, warnTime: 0.5, onTime: 1.2 }, // seconds; length in tiles
-    fireBar: { balls: 6, spacing: 14, ballRadius: 7, speed: 1.6 }, // speed in turns... radians per second
-    platform: { speed: 90, pause: 0.4, height: 14 },
+    fireBar: { balls: 7, spacing: 14, ballRadius: 7, speed: 2.0 }, // speed in turns... radians per second
+    platform: { speed: 120, pause: 0.35, height: 14 },
     crumble: { shakeTime: 0.45, respawnTime: 3.0 },
     crusher: { shakeTime: 0.25, fallAccel: 3000, maxFallSpeed: 1200, waitTime: 1.0, riseSpeed: 100, cooldown: 0.6 },
-    enemy: { speed: 60, width: 26, height: 22, stompBounce: 480 }, // sweeper bot
-    servitor: { speed: 45, width: 24, height: 30, stunnedHeight: 16, stunTime: 4, slideSpeed: 420, kickGrace: 0.25 },
+    enemy: { speed: 80, width: 26, height: 22, stompBounce: 620 }, // sweeper bot
+    servitor: { speed: 60, width: 24, height: 30, stunnedHeight: 16, stunTime: 4, slideSpeed: 480, kickGrace: 0.25 },
   };
 
 
@@ -430,6 +430,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           if (fromAbove && e.canBeStomped(player, world)) {
             player.vy = -e.onStomp(world, player); // onStomp returns how high to bounce
             player.jumpCutAvailable = true;
+            // Bouncing off a boss: nothing can hurt John Henry for a moment, so he can get clear.
+            if (e.type === "boss") player.safeTimer = Jumper.config.player.bossBounceSafeTime;
             result = "stomp";
             continue;
           }
@@ -451,6 +453,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       return result;
     };
 
+    // Has the player reached the end marker? Anywhere in the marker's column counts, at the marker's
+    // height or above it, so you can't jump over it by accident.
+    var goalObj = level.objects.filter(function (o) {
+      return o.type === "goal";
+    })[0];
+    world.reachedGoal = function (player) {
+      if (!goalObj) return false;
+      var s = T();
+      return overlaps(player, { x: goalObj.x * s + 4, y: -1000 * s, w: s - 8, h: (goalObj.y + 1 + 1000) * s });
+    };
+
     // The boss of this level, if it has one.
     world.boss = null;
     world.entities.forEach(function (e) {
@@ -469,6 +482,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     world.playStep = function (player, input, dt) {
       var hit = false;
       player.hurtTimer = Math.max(0, (player.hurtTimer || 0) - dt);
+      player.safeTimer = Math.max(0, (player.safeTimer || 0) - dt);
       world.update(dt, player);
       var touched = world.interact(player, player.y + player.h);
       if (touched === "fatal") return (player.dead = true), "die";
@@ -492,7 +506,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       if (touched === "fatal") return (player.dead = true), "die";
       if (touched === "die") hit = true;
       if (!hit) return null;
-      if (player.hurtTimer > 0) return null; // still flashing from the last hit
+      if (player.hurtTimer > 0 || player.safeTimer > 0) return null; // still flashing from the last hit, or just bounced off a boss
       if ((player.hearts || 1) <= 1) {
         player.dead = true;
         return "die";

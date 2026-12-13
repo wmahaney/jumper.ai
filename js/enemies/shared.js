@@ -9,6 +9,11 @@
 //   throwers.js  GPU thrower, spike thrower, hammer chucker
 //   stomper.js   the stomper (shockwaves)
 //   buzzbit.js   the buzz bit (a saw blade on a drone)
+//   drone.js     drones (hover, then dive at you)
+//   lavafish.js  the lava fish (leaps out of lava)
+//   hopper.js    the hopper (springs toward you)
+//   rambot.js    the ram bot (charges when it sees you)
+//   turret.js    the turret (fires bolts on a timer)
 // Every enemy is an "entity" like the obstacles in world.js: update(dt, world), solid(), hurts(player).
 // Enemies you can stomp also have canBeStomped / onStomp / onTouch (see bosses.js for what those mean).
 // What they LOOK like is in render.js.
@@ -37,7 +42,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     spikeThrower: { every: 2.0, range: 11, speed: 330, lift: 200, gravity: 520 },
     hammerThrower: { every: 2.8, range: 12, throwSpeed: 640, gravity: 1300, maxSpeed: 260 },
     stomper: { every: 3.0, jumpSpeed: 520, waveSpeed: 230, waveLife: 1.6 },
-    buzzBit: { speed: 80, bounce: 520 },
+    buzzBit: { speed: 100, bounce: 640 },
+    // Drones: the ones bosses launch, and the ones placed in World 2 (js/enemies/drone.js).
+    drone: { speed: 120, life: 9, bounce: 760, hoverHeight: 165, hoverTime: 2.4, warnTime: 0.5, diveTime: 1.0, diveSpeed: 280, wakeRange: 9, leash: 9 },
+    // Lava fish (World 4): leaps straight up out of lava every few seconds. Bubbles warn you first.
+    lavaFish: { every: 2.6, warnTime: 0.6, height: 5, gravity: 1500 },
+    // Hopper: springs toward you in hops when you're close.
+    hopper: { range: 9, wait: 0.6, hopX: 170, hopY: 540, bounce: 620 },
+    // Ram bot: patrols slowly; when it sees you on its level it stops, flashes, then charges.
+    ramBot: { speed: 45, sight: 7, warnTime: 0.5, chargeSpeed: 360, chargeTime: 1.4, restTime: 0.9 },
+    // Turret: a block that fires a bolt the way it points, glowing just before each shot.
+    turret: { every: 2.2, warnTime: 0.5, range: 14, boltSpeed: 280 },
   };
 
   // The middle of John Henry (or null if there's no player).

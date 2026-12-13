@@ -46,6 +46,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (menu.screen === "levels") {
       // First pick a world (or the extra levels)...
       var worlds = Jumper.save.WORLDS.map(function (w, i) {
+        // The bonus world shows as locked until The Brain is beaten.
+        if (w.bonus && !Jumper.save.heavenUnlocked()) return { label: "??? (beat The Brain to unlock)", action: "locked", index: i };
         return { label: w.name, action: "world", index: i };
       });
       worlds.push({ label: "Extras and test levels", action: "world", index: -1 });

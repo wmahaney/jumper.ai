@@ -1,5 +1,5 @@
 // 5-4: Boss - The Network
-// The Network: climb its tower while tentacles strike from the walls and drones chase you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.
+// The Network: climb its tower while tentacles sweep all the way across and drones chase you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -80,13 +80,12 @@ Jumper.registerLevel({
   ],
   "objects": [
     {"type":"spawn","x":3,"y":61},
-    {"type":"checkpoint","x":18,"y":40},
     {"type":"checkpoint","x":15,"y":19},
     {"type":"switch","x":5,"y":16},
     {"type":"switch","x":23,"y":16},
     {"type":"switch","x":5,"y":10},
     {"type":"switch","x":23,"y":10},
     {"type":"boss","x":15,"y":2},
-    {"type":"datacenter","x":27,"y":16}
+    {"type":"mainframe","x":13,"y":13}
   ]
 });

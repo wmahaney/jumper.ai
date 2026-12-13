@@ -54,6 +54,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       dead: false,
       hearts: Jumper.config.player.hearts,
       hurtTimer: 0, // flashing after a hit: can't be hurt
+      safeTimer: 0, // just bounced off a boss: can't be hurt (no flashing)
+      runTime: 0, // how long we've been running the same way (John Henry speeds up)
     };
   }
 
@@ -249,9 +251,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (dir !== 0) {
       // Turning around also uses the braking strength, so changing direction feels snappy.
       var turning = p.vx !== 0 && Math.sign(p.vx) !== dir;
-      p.vx = approach(p.vx, dir * P.runSpeed, (turning ? accel + decel : accel) * dt);
+      // Speeding up: the longer you keep running the same way, the higher your top speed.
+      // The timer only counts up on the ground, and it keeps its value while you're in the air.
+      if (turning) p.runTime = 0;
+      else if (p.onGround) p.runTime = Math.min(P.sprintTime, (p.runTime || 0) + dt);
+      var top = P.runSpeed + (P.sprintSpeed - P.runSpeed) * ((p.runTime || 0) / P.sprintTime);
+      // Already going faster than the top speed (thrown by a boss, say): slow down gently, don't snap.
+      var rate = Math.abs(p.vx) > top && !turning ? decel : turning ? accel + decel : accel;
+      p.vx = approach(p.vx, dir * top, rate * dt);
       p.facing = dir;
     } else {
+      p.runTime = 0;
       p.vx = approach(p.vx, 0, decel * dt);
     }
 
@@ -271,11 +281,13 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     }
     if (p.vy >= 0) p.jumpCutAvailable = false;
 
-    p.vy = Math.min(p.vy + P.gravity * dt, P.maxFallSpeed);
+    // Floaty jumps: weaker gravity near the top of a jump while the jump key is held.
+    var hanging = input.jump && !p.onGround && Math.abs(p.vy) < P.hangSpeed;
+    p.vy = Math.min(p.vy + P.gravity * (hanging ? P.hangGravity : 1) * dt, P.maxFallSpeed);
 
     // --- Steps 3 and 4: move and collide ------------------------------------
     var wasOnGround = p.onGround;
-    moveX(p, level, dt, solids);
+    if (moveX(p, level, dt, solids)) p.runTime = 0; // ran into a wall
     var landing = moveY(p, level, dt, !!input.down, solids);
 
     p.onGround = landing.tile !== null || landing.solid !== null;
@@ -284,7 +296,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (p.onGround && !wasOnGround) events.push("land");
 
     if (landing.bouncy) {
-      p.vy = -P.bounceSpeed;
+      p.vy = -(input.jump ? P.bounceHeldSpeed : P.bounceSpeed); // hold jump for a higher bounce
       p.onGround = false;
       p.coyoteTimer = 0;
       p.jumpCutAvailable = false;

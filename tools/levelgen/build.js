@@ -14,10 +14,10 @@ for (const l of levels) {
   fs.writeFileSync(path.join(ROOT, "levels", l.file + ".js"), text);
 }
 // script tags
-const tags = ["  <script src=\"levels/w1-1-rail-yard.js\"></script>", ...levels.map((l) => `  <script src="levels/${l.file}.js"></script>`)].join("\n");
+const tags = [...levels.map((l) => `  <script src="levels/${l.file}.js"></script>`)].join("\n");
 for (const f of ["index.html", "editor.html"]) {
   let s = fs.readFileSync(path.join(ROOT, f), "utf8");
-  s = s.replace(/(  <script src="levels\/(w|bonus)[^\n]*\n)+/, tags + "\n");
+  s = s.replace(/(  <script src="levels\/(w|bonus|heaven)[^\n]*\n)+/, tags + "\n");
   fs.writeFileSync(path.join(ROOT, f), s);
 }
 console.log("built", levels.length);

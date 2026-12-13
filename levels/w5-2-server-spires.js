@@ -1,5 +1,5 @@
 // 5-2: The Server Spires
-// A climb up the AI's tallest server tower over a floor of spikes: moving platforms, crumbling ledges and fire bars.
+// A climb up the AI's tallest server tower over a floor of spikes: moving platforms, crumbling ledges, turrets in the walls and a fire bar.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
@@ -38,7 +38,7 @@ Jumper.registerLevel({
     "#............----..........................#",
     "#..........................................#",
     "#..........................................#",
-    "#..................----....................#",
+    "#.................-----....................#",
     "#..........................................#",
     "#..........................................#",
     "#..........................................#",
@@ -64,19 +64,38 @@ Jumper.registerLevel({
   ],
   "objects": [
     {"type":"spawn","x":3,"y":45},
+    {"type":"coin","x":11,"y":41},
     {"type":"enemy","x":18,"y":39},
-    {"type":"checkpoint","x":34,"y":33},
+    {"type":"coin","x":18,"y":37},
+    {"type":"coin","x":26,"y":35},
+    {"type":"coin","x":33,"y":32},
+    {"type":"coin","x":40,"y":29},
+    {"type":"turret","x":42,"y":30,"dir":"left"},
     {"type":"platform","x":32,"y":28,"toX":24,"toY":28},
-    {"type":"enemy","x":14,"y":21},
+    {"type":"coin","x":26,"y":26},
+    {"type":"coin","x":27,"y":26},
+    {"type":"coin","x":28,"y":26},
+    {"type":"coin","x":29,"y":26},
+    {"type":"coin","x":30,"y":26},
+    {"type":"hopper","x":20,"y":24},
+    {"type":"coin","x":14,"y":20},
     {"type":"checkpoint","x":7,"y":18},
+    {"type":"turret","x":1,"y":15,"dir":"right"},
     {"type":"platform","x":12,"y":17,"toX":12,"toY":10},
+    {"type":"coin","x":13,"y":14},
+    {"type":"coin","x":13,"y":11},
     {"type":"crumble","x":16,"y":10},
     {"type":"crumble","x":17,"y":10},
     {"type":"crumble","x":18,"y":10},
     {"type":"crumble","x":19,"y":10},
     {"type":"crumble","x":20,"y":10},
+    {"type":"coin","x":16,"y":8},
+    {"type":"coin","x":17,"y":8},
+    {"type":"coin","x":18,"y":8},
+    {"type":"coin","x":19,"y":8},
+    {"type":"coin","x":20,"y":8},
     {"type":"enemy","x":23,"y":6},
-    {"type":"firebar","x":23,"y":1},
+    {"type":"firebar","x":23,"y":2},
     {"type":"goal","x":30,"y":3},
     {"type":"datacenter","x":36,"y":0}
   ]

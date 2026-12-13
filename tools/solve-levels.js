@@ -64,6 +64,10 @@ function cloneWorld(w, level) {
     }
     return c;
   });
+  // Something that points at another object in the level (SatAIn's Humanity light) must point at the copy.
+  const index = new Map(w.entities.map((e, i) => [e, i]));
+  for (const c of nw.entities)
+    for (const k of Object.keys(c)) if (c[k] && typeof c[k] === "object" && index.has(c[k])) c[k] = nw.entities[index.get(c[k])];
   // Copy the rest of the world's state (time, scrolling, kills, boss phase...).
   for (const k of Object.keys(w)) {
     const v = w[k];
@@ -106,6 +110,57 @@ function distanceMap(level, targets) {
   return d;
 }
 
+// In a tall climbing level the straight-line distance is a bad guide: the way up zig-zags, so the robot
+// often has to move away from the goal to get nearer to it. So for those levels the distance is only
+// counted through the air a jump can actually reach: within 4 tiles above (and 3 to the side of)
+// something to stand on. That makes the "how far along" score follow the real route.
+function routeMap(level, targets, spawn) {
+  const W = level.width, H = level.height;
+  const ok = level.grid.map((r) => r.map(() => false));
+  function support(x, y, up) {
+    for (let cy = y - 1; cy >= Math.max(0, y - up); cy--)
+      for (let cx = Math.max(0, x - 3); cx <= Math.min(W - 1, x + 3); cx++) ok[cy][cx] = true;
+  }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const t = J.tiles.get(level.grid[y][x]);
+      if (y > 0 && J.tiles.get(level.grid[y - 1][x]).solid) continue; // not a top you can stand on (inside a wall)
+      if (level.grid[y][x] === "J") support(x, y, 11);
+      else if (t.solid || t.oneWay || level.grid[y][x] === "-") support(x, y, 4);
+    }
+  for (const o of level.objects) {
+    if (o.type === "platform") {
+      const n = Math.max(Math.abs((o.toX ?? o.x) - o.x), Math.abs((o.toY ?? o.y) - o.y), 1);
+      for (let i = 0; i <= n; i++) {
+        const px = Math.round(o.x + (((o.toX ?? o.x) - o.x) * i) / n), py = Math.round(o.y + (((o.toY ?? o.y) - o.y) * i) / n);
+        for (let k = 0; k < 3; k++) if (px + k < W && py >= 0 && py < H) support(px + k, py, 4);
+      }
+    } else if (o.type === "crumble" || o.type === "turret" || o.type === "firebar") support(o.x, o.y, 4);
+  }
+  targets.forEach(([x, y]) => (ok[y][x] = true));
+  const d = level.grid.map((r) => r.map(() => Infinity));
+  const q = [];
+  targets.forEach(([x, y]) => {
+    d[y][x] = 0;
+    q.push([x, y]);
+  });
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (d[ny][nx] !== Infinity || !ok[ny][nx] || J.tiles.get(level.grid[ny][nx]).solid) continue;
+      d[ny][nx] = d[y][x] + 1;
+      q.push([nx, ny]);
+    }
+  }
+  if (d[spawn.y][spawn.x] === Infinity) return null; // the route can't be traced this way: use the plain distance
+  // Open air off the route scores like the route cell below it (you'll fall there), a little worse.
+  for (let x = 0; x < W; x++)
+    for (let y = H - 2; y >= 0; y--) if (d[y][x] === Infinity && !J.tiles.get(level.grid[y][x]).solid && d[y + 1][x] !== Infinity) d[y][x] = d[y + 1][x] + 1;
+  return d;
+}
+
 function randomMacro() {
   const r = rng();
   const dir = r < 0.55 ? 2 : r < 0.75 ? 0 : 1; // bits: 1 = left, 2 = right
@@ -135,14 +190,15 @@ function solve(data) {
   const world0 = J.world.create(level, process.env.SOLVE_PHASE ? { bossPhase: +process.env.SOLVE_PHASE } : undefined); // SOLVE_PHASE: debug a later boss phase
   const hasBoss = !!world0.boss;
   if (!goal && !hasBoss) return { error: "no end marker or boss" };
-  const goalBox = goal ? { x: goal.x * T + 4, y: goal.y * T, w: T - 8, h: T } : null;
   let targets = goal ? [[goal.x, goal.y]] : [];
   if (hasBoss) {
     // Head for the data center (the boss guards it).
-    const dc = level.objects.find((o) => o.type === "datacenter");
-    targets = dc ? [[dc.x + 1, dc.y + 3]] : [[Math.floor(world0.boss.x / T), Math.floor((world0.boss.y + world0.boss.h - 1) / T)]];
+    // (The Brain's level has an end marker instead: the escape at the end of the fight runs to it.)
+    const dc = level.objects.find((o) => o.type === "datacenter" || o.type === "mainframe");
+    const size = dc && J.objectTypes[dc.type];
+    targets = goal ? [[goal.x, goal.y]] : dc ? [[dc.x + 1, dc.y + size.h - 1]] : [[Math.floor(world0.boss.x / T), Math.floor((world0.boss.y + world0.boss.h - 1) / T)]];
   }
-  const dist = distanceMap(level, targets);
+  const dist = (!hasBoss && level.height > 24 && routeMap(level, targets, spawn)) || distanceMap(level, targets);
 
   const p0 = J.physics.createPlayerAtTile(spawn.x, spawn.y);
   const cells = new Map();
@@ -164,6 +220,7 @@ function solve(data) {
     const b = s.world.boss;
     const parts = [Math.floor(s.p.x / 16), Math.floor(s.p.y / 16), s.p.onGround ? 1 : 0, b ? Math.floor(b.progress()) + b.state + (b.phase || "") + (b.hurtTimer > 0 ? "h" : "") : ""];
     if (b && b.stompTarget && b.stompTarget()) parts.push("b" + Math.floor(b.x / 48) + "/" + Math.floor(b.y / 48));
+    if (b && b.fire) parts.push(b.fire > 0 ? "fw" : "fo"); // SatAIn drawing breath / breathing fire
     for (const e of s.world.entities) {
       if (Math.abs(e.x - s.p.x) > 10 * T || Math.abs(e.y - s.p.y) > 8 * T) continue;
       if (e.type === "platform") parts.push(Math.round(e.x / 24) + "/" + Math.round(e.y / 24));
@@ -175,6 +232,9 @@ function solve(data) {
       else if (e.type === "fallingtree") parts.push("f" + e.state[0]);
       else if (e.type === "gear" || e.type === "buzzbit" || e.type === "gputhrower" || e.type === "spikethrower" || e.type === "hammerthrower" || e.type === "stomper")
         parts.push(e.type[0] + e.state[0] + Math.floor(e.x / 32) + "/" + Math.floor(e.y / 32));
+      else if (e.type === "hopper" || e.type === "rambot" || e.type === "lavafish") parts.push(e.type[0] + (e.mode ? e.mode[0] : e.state[0]) + Math.floor(e.x / 32) + "/" + Math.floor(e.y / 32));
+      else if (e.type === "turret") parts.push("u" + Math.floor(e.timer * 3));
+      else if (e.type === "humanity") parts.push("y" + Math.floor(e.x / 32));
       else if (e.type === "oncoming" || e.type === "shot" || e.type === "drone" || e.type === "tentacle" || e.minion)
         parts.push(e.type[0] + Math.floor(e.x / 48) + "/" + Math.floor(e.y / 48) + (e.state ? e.state[0] : ""));
     }
@@ -305,7 +365,7 @@ function solve(data) {
         ok = false;
         break;
       }
-      if ((goalBox && J.physics.overlaps(s.p, goalBox)) || s.world.bossDefeated) {
+      if ((!s.world.boss && s.world.reachedGoal(s.p)) || s.world.bossDefeated) {
         won = true;
         break;
       }

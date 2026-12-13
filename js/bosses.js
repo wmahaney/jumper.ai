@@ -1,5 +1,5 @@
 // bosses.js
-// The five world bosses and their helpers (drones, tentacles, switches).
+// The five world bosses and their helpers (tentacles, switches). The Brain and SatAIn are in finalbosses.js.
 // The regular enemies are in js/enemies/, and what the bosses throw are "shots" (js/enemies/shared.js).
 //
 // Every boss is an "entity" like the obstacles in world.js (update / solid / hurts), plus:
@@ -33,15 +33,15 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     drill: { speed: 90, startDelay: 2, phaseLength: 15, trapEvery: [3.0, 2.3, 1.7], rivetSpeed: 230 },
     // World 3. Roams around the edge of the arena, can't be hurt until its fuel runs out,
     // throws logs that roll along the floor and stops to use its flamethrower. Then stomp it once.
-    cutter: { speed: 150, intro: 2, fuelTime: 40, logEvery: 2.4, logRollSpeed: 170, flameEvery: 5, flameWarn: 0.7, flameTime: 1.1, flameLength: 3.5 },
+    cutter: { speed: 215, intro: 1.5, fuelTime: 40, logEvery: 1.9, logRollSpeed: 200, flameEvery: 5, flameWarn: 0.7, flameTime: 1.1, flameLength: 3.5 },
     // World 4. Phase 1: wreck enough of his minions while dodging missiles.
-    // Phase 2: he runs and hops around; stomp him 3 times.
-    king: { killsNeeded: 8, minionEvery: 2.6, maxMinions: 4, missileEvery: 2.8, missileWarn: 0.8, missileSpeed: 520, hp: 3, runSpeed: 170, hopEvery: 1.8, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 3.6 },
+    // Phase 2: he runs and hops around; stomp him 3 times. Die and the fight starts again from phase 1.
+    // missileHeights: how far above the floor each missile flies, in order (22 = jump it, 58 = stay down,
+    // 118 and 214 sweep the platforms, 150 catches you mid-jump).
+    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, missileEvery: 1.7, missileWarn: 0.8, missileSpeed: 520, missileHeights: [22, 58, 118, 22, 150, 58, 214, 22, 118, 58], droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4 },
     // World 5. Phase 1: climb the tower past tentacles and drones. Phase 2: step on all 4 switches.
     // Phase 3: everything at once plus rings of energy orbs; stomp its core 3 times.
-    network: { hp: 3, tentacleEvery: [2.6, 3.2, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, tentacleLength: 13, droneEvery: [5, 4.2, 3.8], maxDrones: 3, ringEvery: 2.0, ringCount: 10, ringSpeed: 95, hurtTime: 1.5 },
-    // The drones the CEO and The Network send out.
-    drone: { speed: 110, life: 9, bounce: 700, hoverHeight: 165, hoverTime: 2.6, warnTime: 0.5, diveTime: 1.0, diveSpeed: 260 },
+    network: { hp: 3, tentacleEvery: [2.6, 3.2, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, droneEvery: [5, 4.2, 3.8], maxDrones: 3, ringEvery: 2.2, ringWarn: 0.8, orbDelay: 0.35, ringCount: 10, ringSpeed: 105, hurtTime: 1.5 },
   };
 
   // The bosses, one per world (picked by the level's theme).
@@ -104,6 +104,21 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     dirFrom = J.enemies.dirFrom,
     shoot = J.enemies.shoot;
 
+  // A boss in an arena does nothing (and its bar doesn't move) until John Henry steps into the arena.
+  function fightStarted(b, world) {
+    if (b.started) return true;
+    var p = world.player;
+    if (p && !p.dead && p.x + p.w > b.arenaLeft + 4) b.started = true;
+    return b.started;
+  }
+
+  // Bosses glow before they fire. Call with the seconds left until the next shot: sets b.glow
+  // (0 = nothing coming, 1 = firing now), which render.js draws as a pulsing halo.
+  var GLOW_TIME = 0.6;
+  function glowFor(b, secondsLeft) {
+    b.glow = secondsLeft < GLOW_TIME ? 1 - Math.max(0, secondsLeft) / GLOW_TIME : 0;
+  }
+
   // Everything temporary (shots, drones, tentacles) disappears when the boss is beaten.
   function clearAttacks(world) {
     world.entities.forEach(function (e) {
@@ -128,6 +143,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     b.timer = 0;
     b.elapsed = 0;
     b.hurtTimer = 0;
+    b.glow = 0;
+    b.started = false;
+    b.arenaLeft = -Infinity; // bosses in a walled arena set this to the arena's left edge
   }
   var bossCommon = {
     solid: function () {
@@ -144,6 +162,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.timer = 1.2;
       this.vx = 0;
       world.bossDefeated = true;
+      this.glow = 0;
       world.shake = 0.6;
       clearAttacks(world);
     },
@@ -152,96 +171,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     Object.assign(ctor.prototype, bossCommon, methods);
     return ctor;
   }
-
-  // ---------- Drone: a little flying robot that chases you. Jump on it to pop it (and bounce high) ----------
-  function Drone() {
-    this.type = "drone";
-    this.temporary = true;
-    this.state = "alive";
-    this.w = 24;
-    this.h = 16;
-    this.vx = 0;
-    this.vy = 0;
-    this.life = BOSS_NUMBERS.drone.life;
-    this.timer = 0;
-  }
-  // Drones hover high above John Henry (out of jumping reach), then every few seconds stop,
-  // flash, and dive at where he was. Dodge the dive, or bounce on them while they're low.
-  Drone.prototype.update = function (dt, world) {
-    var c = BOSS_NUMBERS.drone;
-    if (this.state === "popped") {
-      this.timer -= dt;
-      if (this.timer <= 0) this.state = "gone";
-      return;
-    }
-    if (this.state !== "alive") return;
-    this.life -= dt;
-    if (this.life <= 0) {
-      this.state = "gone";
-      return;
-    }
-    this.mode = this.mode || "hover";
-    this.modeTimer = (this.modeTimer === undefined ? c.hoverTime * 0.6 : this.modeTimer) - dt;
-    var target = playerCenter(world);
-    var cx = this.x + this.w / 2,
-      cy = this.y + this.h / 2;
-    var wantX = 0,
-      wantY = 0,
-      speed = c.speed;
-    if (this.mode === "hover") {
-      if (target) {
-        wantX = target.x - cx;
-        wantY = target.y - c.hoverHeight - cy;
-      }
-      if (this.modeTimer <= 0 && target) {
-        this.mode = "warn";
-        this.modeTimer = c.warnTime;
-        this.diveX = target.x;
-        this.diveY = target.y;
-      }
-    } else if (this.mode === "warn") {
-      this.vx *= 0.8;
-      this.vy *= 0.8;
-      if (this.modeTimer <= 0) {
-        this.mode = "dive";
-        this.modeTimer = c.diveTime;
-      }
-    } else if (this.mode === "dive") {
-      wantX = this.diveX - cx;
-      wantY = this.diveY - cy;
-      speed = c.diveSpeed;
-      if (this.modeTimer <= 0 || Math.abs(wantX) + Math.abs(wantY) < 8) {
-        this.mode = "hover";
-        this.modeTimer = c.hoverTime;
-      }
-    }
-    if (this.mode !== "warn") {
-      var len = Math.max(1, Math.hypot(wantX, wantY));
-      var sp = Math.min(speed, len * 3);
-      var k = Math.min(1, 4 * dt);
-      this.vx += ((wantX / len) * sp - this.vx) * k;
-      this.vy += ((wantY / len) * sp - this.vy) * k;
-    }
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-  };
-  Drone.prototype.solid = function () {
-    return null;
-  };
-  Drone.prototype.hurts = function (p) {
-    return this.state === "alive" && overlaps(p, this);
-  };
-  Drone.prototype.canBeStomped = function () {
-    return this.state === "alive";
-  };
-  Drone.prototype.onStomp = function () {
-    this.state = "popped";
-    this.timer = 0.3;
-    return BOSS_NUMBERS.drone.bounce;
-  };
-  Drone.prototype.onTouch = function () {
-    return this.state === "alive" ? "die" : null;
-  };
 
   // ---------- Tentacle: shoots out from a wall at one height (The Network) ----------
   // A warning line shows first; then it strikes, holds, and pulls back.
@@ -312,15 +241,18 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.minionSide = -1;
       this.volleyLeft = 0;
       this.volleyTimer = 0;
+      this.arenaLeft = wallsAround(level, this.x + this.w / 2, this.y + this.h + T() / 2 - 1).left;
     },
     {
       update: function (dt, world) {
         var c = BOSS_NUMBERS.ceo;
-        this.elapsed += dt;
         if (this.state === "broken") {
           this.timer -= dt;
           return;
         }
+        if (!fightStarted(this, world)) return;
+        this.elapsed += dt;
+        glowFor(this, this.volleyLeft > 0 ? this.volleyTimer : this.droneTimer);
         var p = world.player;
         if (p) this.facing = dirFrom(this, p);
         if (this.state === "shield") {
@@ -349,6 +281,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           if (countAlive(world, function (e) { return e.minion; }) < c.maxMinions) {
             this.minionSide = -this.minionSide;
             var x = this.minionSide < 0 ? this.x - 40 : this.x + this.w + 40;
+            // (if that side is walled off, they come out of the other side)
+            if (J.physics.isSolidTile(world.level, Math.floor(x / T()), Math.floor((this.y + this.h - 4) / T()))) {
+              this.minionSide = -this.minionSide;
+              x = this.minionSide < 0 ? this.x - 40 : this.x + this.w + 40;
+            }
             spawnWalker(world, "enemy", x, this.y + this.h, this.minionSide);
           }
         }
@@ -411,7 +348,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.offset = this.x; // how far from the left of the screen it stays
       this.startX = this.x;
       var dc = level.objects.filter(function (d) {
-        return d.type === "datacenter";
+        return d.type === "datacenter" || d.type === "mainframe";
       })[0];
       this.breakX = dc ? (dc.x - 3) * T() : level.width * T() - 4 * T();
       this.trapTimer = 3;
@@ -436,6 +373,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         // Traps, faster and nastier as the fight goes on.
         var phase = Math.min(2, Math.floor(this.elapsed / c.phaseLength));
         this.trapTimer -= dt;
+        glowFor(this, phase === 2 && (this.traps + 1) % 3 === 2 ? this.trapTimer : 9); // glows before a hot rivet
         if (this.trapTimer <= 0 && this.elapsed > c.startDelay) {
           this.trapTimer = c.trapEvery[phase];
           this.traps++;
@@ -494,6 +432,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var walls = wallsAround(level, this.x + this.w / 2, this.y + this.h / 2);
       this.minX = walls.left + 4;
       this.maxX = walls.right - this.w - 4;
+      this.arenaLeft = walls.left;
       this.floorY = this.y; // its y when on the floor
       this.topY = 2 * T();
       this.leg = 0; // 0 up the right, 1 across the top (leftward), 2 down the left, 3 along the floor (rightward)
@@ -507,11 +446,13 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     {
       update: function (dt, world) {
         var c = BOSS_NUMBERS.cutter;
-        this.elapsed += dt;
         if (this.state === "broken") {
           this.timer -= dt;
           return;
         }
+        if (!fightStarted(this, world)) return; // the fuel only starts burning once you're in the arena
+        this.elapsed += dt;
+        this.glow = 0;
         if (this.state === "empty") {
           // Out of fuel: drops to the floor and sits there.
           this.flame = 0;
@@ -565,6 +506,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         // Logs from the walls and the top.
         if (this.leg !== 3 && p) {
           this.logTimer -= dt;
+          glowFor(this, this.logTimer);
           if (this.logTimer <= 0) {
             this.logTimer = c.logEvery;
             var d = dirFrom(this, p);
@@ -621,8 +563,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var walls = wallsAround(level, this.x + this.w / 2, this.y + this.h / 2);
       this.left = walls.left;
       this.right = walls.right;
+      this.arenaLeft = walls.left;
       this.floorY = this.y + this.h;
-      this.phase = world && world.bossPhase >= 2 ? 2 : 1;
+      this.phase = 1; // dying always starts the fight again from phase 1
+      this.droneTimer = c.droneEvery;
       this.minionTimer = 1.5;
       this.minions = 0;
       this.missileTimer = 2;
@@ -632,20 +576,30 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     {
       update: function (dt, world) {
         var c = BOSS_NUMBERS.king;
-        this.elapsed += dt;
         this.hurtTimer = Math.max(0, this.hurtTimer - dt);
         if (this.state === "broken") {
           this.timer -= dt;
           return;
         }
-        // Missiles from the right wall, low (jump them) or high (stay on the ground), with a warning first.
+        if (!fightStarted(this, world)) return;
+        this.elapsed += dt;
+        glowFor(this, this.missileTimer);
+        // Drones join in, a couple at a time.
+        this.droneTimer -= dt;
+        if (this.droneTimer <= 0) {
+          this.droneTimer = c.droneEvery;
+          if (countAlive(world, function (e) { return e.type === "drone"; }) < c.maxDrones) {
+            world.make("drone", this.x + this.w / 2 - 12, this.y - 30, { vx: -60, vy: -120 });
+          }
+        }
+        // Missiles from the right wall at different heights, each with a blinking warning first.
         this.missileTimer -= dt;
         if (this.missileTimer <= 0) {
           this.missileTimer = this.phase === 1 ? c.missileEvery : c.phase2MissileEvery;
-          var low = [true, true, false, true, false, false][this.missiles++ % 6];
+          var up = c.missileHeights[this.missiles++ % c.missileHeights.length];
           shoot(world, {
             x: this.right - 34,
-            y: low ? this.floorY - 22 : this.floorY - 58,
+            y: this.floorY - up,
             w: 30,
             h: 12,
             vx: -c.missileSpeed,
@@ -675,7 +629,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           }
           if (world.kills >= c.killsNeeded) {
             this.phase = 2;
-            world.bossPhase = 2;
             world.shake = 0.5;
             this.hurtTimer = 1;
           }
@@ -805,7 +758,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           var tn = world.make("tentacle", 0, 0, {
             side: fromLeft ? "left" : "right",
             wallX: fromLeft ? this.left : this.right,
-            length: c.tentacleLength * T(),
+            length: this.right - this.left, // all the way across the tower
           });
           tn.y = p.y + p.h / 2 - tn.h / 2;
         }
@@ -831,6 +784,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         this.x = cx + Math.sin(this.t3 * 0.5) * span;
         this.y = this.homeY + 5 * T() + Math.sin(this.t3) * 1.5 * T(); // low enough to stomp from the platforms
         this.ringTimer -= dt;
+        glowFor(this, this.ringTimer * (GLOW_TIME / c.ringWarn)); // charges up before each ring
         if (this.ringTimer <= 0) {
           this.ringTimer = c.ringEvery;
           var gap = this.rings++ * 3;
@@ -844,6 +798,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
               vy: Math.sin(a) * c.ringSpeed,
               look: "orb",
               passThrough: true,
+              delay: c.orbDelay, // the orbs hang around the core for a moment before they fly
               life: 8,
             });
           }
@@ -899,7 +854,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   // Hook everything into world.js.
   var C = J.world.CONSTRUCTORS;
-  C.drone = Drone;
   C.tentacle = Tentacle;
   C.switch = Switch;
   C.boss = function (o, level, world) {
@@ -911,4 +865,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   J.world.BOSSES = BOSSES;
   J.world.BOSS_NUMBERS = BOSS_NUMBERS;
+  J.world.BOSS_TYPES = BOSS_TYPES;
+  // Shared with the later bosses (js/finalbosses.js).
+  J.bossKit = { initBoss: initBoss, bossClass: bossClass, groundBelow: groundBelow, wallsAround: wallsAround, spawnWalker: spawnWalker, countAlive: countAlive, clearAttacks: clearAttacks, fightStarted: fightStarted, glowFor: glowFor, GLOW_TIME: GLOW_TIME };
 })();

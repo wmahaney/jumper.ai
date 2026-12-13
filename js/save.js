@@ -12,7 +12,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   var KEY = "jumper.saveFiles";
   var SLOTS = 3;
 
-  // The main game: five worlds, each with three levels and a boss, in order.
+  // The main game: five worlds of three levels and a boss, then The Brain, then the bonus world, in order.
   // "Play" goes through them by level name, so each name here must match a level in levels/.
   var WORLDS = [
     {
@@ -34,6 +34,16 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     {
       name: "World 5: Machine Paradise",
       levels: ["5-1: Chrome Gardens", "5-2: The Server Spires", "5-3: Paradise Gate", "5-4: Boss - The Network"],
+    },
+    {
+      name: "World 6: The Core",
+      levels: ["6-1: Boss - The Brain"],
+    },
+    {
+      // The bonus world. It stays locked until a save file has beaten The Brain (see heavenUnlocked).
+      name: "Bonus World: Heaven",
+      bonus: true,
+      levels: ["H-1: Stairway of Clouds", "H-2: The Pearly Works", "H-3: Choir of Saws", "H-4: Boss - SatAIn"],
     },
   ];
   var CAMPAIGN = [];
@@ -111,12 +121,26 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return -1;
   }
 
+  // The bonus world opens once any save file has beaten The Brain.
+  var FINAL_LEVEL = "6-1: Boss - The Brain";
+  function heavenUnlocked() {
+    return readAll().some(function (save) {
+      return save && save.completed.indexOf(FINAL_LEVEL) >= 0;
+    });
+  }
+  // Is this level in a world that is still locked?
+  function locked(name) {
+    var w = worldOf(name);
+    return w >= 0 && !!WORLDS[w].bonus && !heavenUnlocked();
+  }
+
   // Short text for the file select menu, e.g. "File 1 - World 2-3 - 14 deaths".
   function describe(i) {
     var save = get(i);
     if (!save) return "File " + (i + 1) + "  -  New game";
     var next = nextLevel(save);
-    var where = next < 0 ? "All worlds done!" : "World " + CAMPAIGN[next].split(":")[0];
+    var code = next < 0 ? "" : CAMPAIGN[next].split(":")[0];
+    var where = next < 0 ? "Everything done!" : code[0] === "H" ? "Heaven " + code.slice(2) : "World " + code;
     return "File " + (i + 1) + "  -  " + where + "  -  " + save.deaths + (save.deaths === 1 ? " death" : " deaths");
   }
 
@@ -125,6 +149,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     WORLDS: WORLDS,
     CAMPAIGN: CAMPAIGN,
     worldOf: worldOf,
+    FINAL_LEVEL: FINAL_LEVEL,
+    heavenUnlocked: heavenUnlocked,
+    locked: locked,
     get: get,
     create: create,
     update: update,

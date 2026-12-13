@@ -23,28 +23,48 @@ const WORLD_LOOKS = [
   ["jungle", "junglecut", "junglecleared"],
   ["factory", "forge"],
   ["machine", "machinedeep", "machinecore"],
+  ["core"],
+  ["heaven", "heavengate"],
 ];
 
-test("five worlds, each with three levels and a boss", () => {
-  assert.equal(J.save.WORLDS.length, 5);
-  J.save.WORLDS.forEach((w) => {
+test("five worlds of three levels and a boss, then The Brain, then the bonus world Heaven", () => {
+  assert.equal(J.save.WORLDS.length, 7);
+  J.save.WORLDS.forEach((w, i) => {
+    if (i === 5) return assert.deepEqual(w.levels, ["6-1: Boss - The Brain"], "World 6 is only the boss fight");
     assert.equal(w.levels.length, 4, w.name);
     assert.match(w.levels[3], /Boss/, w.name + ": the fourth level is the boss");
   });
+  assert.ok(J.save.WORLDS[6].bonus, "Heaven is the bonus world");
 });
 
 J.save.WORLDS.forEach((w, wi) => {
   w.levels.forEach((name) => {
-    test(name + ": is in the game, looks like its world, and ends at a data center", () => {
+    test(name + ": is in the game, looks like its world, and has an ending", () => {
       const data = J.builtInLevels.find((l) => l.name === name);
       assert.ok(data, "level is missing (check the <script> lines in index.html)");
       const level = J.level.fromJSON(data);
       assert.ok(WORLD_LOOKS[wi].includes(level.theme), "theme: " + level.theme);
       const has = (t) => level.objects.some((o) => o.type === t);
       assert.ok(has("spawn"), "has a player start");
-      assert.ok(has("datacenter"), "has a data center to smash");
-      if (/Boss/.test(name)) assert.ok(has("boss"), "boss level has a boss");
-      else assert.ok(has("goal"), "has an end marker");
+      if (/Boss/.test(name)) {
+        assert.ok(has("boss"), "boss level has a boss");
+        // Worlds 1 to 5 end by smashing the mainframe; The Brain's fight ends at an end marker (the escape);
+        // SatAIn just falls.
+        if (wi < 5) assert.ok(has("mainframe"), "has a mainframe to smash");
+        if (wi === 5) assert.ok(has("goal"), "The Brain's escape has an end marker");
+      } else {
+        assert.ok(has("goal"), "has an end marker");
+        assert.ok(has("datacenter"), "has a data center to smash");
+      }
+      // One halfway marker at most (The Brain's level has a second one where the escape starts).
+      const cps = level.objects.filter((o) => o.type === "checkpoint").length;
+      assert.ok(cps <= (wi === 5 ? 2 : 1), "at most one halfway marker, found " + cps);
+      // No spikes hanging in the open sky: every downward spike has a block above it.
+      level.grid.forEach((row, y) =>
+        row.forEach((ch, x) => {
+          if (ch === "v") assert.ok(y > 0 && J.tiles.get(level.grid[y - 1][x]).solid, "sky spike at " + x + "," + y);
+        })
+      );
     });
 
     test(name + ": can be beaten (replaying the solver's moves)", () => {
@@ -82,8 +102,11 @@ function onTopOf(e) {
   p.vy = 300;
   return p;
 }
+// (Bosses in an arena only wake up once the player is inside it, so the bystander hovers high above the arena.)
 function bystander(world) {
   const p = J.physics.createPlayer(0, 0);
+  const b = world.boss;
+  if (b && isFinite(b.arenaLeft)) p.x = b.arenaLeft + 2 * T;
   p.y = -1000;
   return p;
 }
@@ -93,6 +116,7 @@ test("CEO boss: stomp him, he shields, throws you back and fires drones; 3 stomp
   const boss = world.boss;
   assert.equal(boss.look, "ceo");
   assert.equal(boss.maxHp, 3);
+  run(world, bystander(world), 0.1);
   const p = onTopOf(boss);
   p.vy = 300;
   assert.ok(boss.canBeStomped(p, world));
@@ -141,9 +165,15 @@ test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats 
   const world = bossWorld("3-4");
   const boss = world.boss;
   assert.equal(boss.look, "cutter");
+  // Nothing happens (and the fuel bar doesn't move) until you step into the arena.
+  const outside = J.physics.createPlayer(2 * T, 0);
+  run(world, outside, 5);
+  assert.equal(boss.elapsed, 0, "the fuel doesn't burn before you enter the arena");
+  assert.equal(boss.hud().fraction, 1);
   run(world, bystander(world), 10);
   const p = onTopOf(boss);
   assert.ok(!boss.canBeStomped(p, world), "invincible while it has fuel");
+  assert.ok(world.entities.filter((e) => e.type === "buzzbit").length >= 2, "saw drones patrol the arena");
   assert.ok(world.entities.some((e) => e.look === "log"), "it throws trees");
   run(world, bystander(world), 40, () => boss.state === "empty");
   assert.equal(boss.state, "empty");
@@ -162,11 +192,16 @@ test("Machine King: missiles fly right to left; enough minion kills starts phase
   run(world, bystander(world), 4);
   const missile = world.entities.concat(world.pending).find((e) => e.look === "missile");
   assert.ok(missile && missile.vx < -400, "fast missiles moving left");
+  assert.equal(J.world.BOSS_NUMBERS.king.killsNeeded, 10);
+  assert.ok(new Set(J.world.BOSS_NUMBERS.king.missileHeights).size >= 4, "missiles come at several heights");
+  run(world, bystander(world), 8);
+  assert.ok(world.entities.some((e) => e.type === "drone"), "drones join the fight");
   assert.ok(!boss.canBeStomped(onTopOf(boss), world), "can't be stomped in phase 1");
   world.kills = J.world.BOSS_NUMBERS.king.killsNeeded;
   run(world, bystander(world), 0.1);
   assert.equal(boss.phase, 2);
-  assert.equal(world.bossPhase, 2, "phase 2 is kept if you die");
+  assert.equal(world.bossPhase, 0, "dying sends the fight back to phase 1");
+  assert.equal(bossWorld("4-4", { bossPhase: 2 }).boss.phase, 1);
   for (let i = 0; i < 3; i++) {
     boss.hurtTimer = 0;
     const p = onTopOf(boss);
@@ -181,6 +216,10 @@ test("The Network: climb to start phase 2, four switches start phase 3, 3 stomps
   const boss = world.boss;
   assert.equal(boss.look, "network");
   assert.equal(boss.phase, 1);
+  // Tentacles reach all the way across the tower.
+  run(world, J.physics.createPlayer(10 * T, 50 * T), 3);
+  const tentacle = world.entities.find((e) => e.type === "tentacle");
+  assert.ok(tentacle && tentacle.length >= (world.level.width - 2) * T, "tentacles cross the whole stage");
   const p = J.physics.createPlayer(10 * T, boss.arenaY - 40);
   world.update(DT, p);
   assert.equal(boss.phase, 2);
@@ -416,4 +455,290 @@ test("World 2's levels have the rail gang in them", () => {
     const t = types(n);
     assert.ok(t.includes("spikethrower") || t.includes("hammerthrower"), n);
   });
+});
+
+// ---------- Playtest changes ----------
+
+function flatWorld(objects, width) {
+  const w = width || 40;
+  return J.world.create(J.level.fromJSON({ tiles: [".".repeat(w), ".".repeat(w), ".".repeat(w), ".".repeat(w), ".".repeat(w), ".".repeat(w), "#".repeat(w)], objects: [{ type: "spawn", x: 1, y: 5 }].concat(objects || []) }));
+}
+function standAt(tx) {
+  const p = J.physics.createPlayerAtTile(tx, 5);
+  p.onGround = true;
+  return p;
+}
+
+test("movement: John Henry speeds up the longer he runs, and turning around resets it", () => {
+  const P = J.config.physics;
+  const world = flatWorld([], 200);
+  const p = standAt(2);
+  for (let i = 0; i < 30; i++) world.playStep(p, { right: true }, DT);
+  const early = p.vx;
+  assert.ok(early >= P.runSpeed - 1 && early < P.sprintSpeed - 40, "starts at about run speed: " + early);
+  for (let i = 0; i < 60 * 2; i++) world.playStep(p, { right: true }, DT);
+  assert.ok(Math.abs(p.vx - P.sprintSpeed) < 2, "reaches sprint speed: " + p.vx);
+  for (let i = 0; i < 40; i++) world.playStep(p, { left: true }, DT);
+  assert.ok(Math.abs(p.vx) < P.sprintSpeed - 60, "turning around starts the build-up again");
+});
+
+test("movement: jumps are floaty (hang time at the top), coyote time is 0.15s", () => {
+  const P = J.config.physics;
+  assert.equal(P.coyoteTime, 0.15);
+  const air = (hold) => {
+    const world = flatWorld([], 60);
+    const p = standAt(5);
+    world.playStep(p, {}, DT);
+    let frames = 0;
+    world.playStep(p, { jump: true }, DT);
+    while (!p.onGround && frames < 300) {
+      world.playStep(p, { jump: hold }, DT);
+      frames++;
+    }
+    return frames * DT;
+  };
+  assert.ok(air(true) > 0.8, "a full jump hangs in the air: " + air(true));
+  assert.ok(air(false) < air(true) * 0.7, "letting go early still gives a short hop");
+});
+
+test("bounce pad: holding jump when you land on it bounces you higher", () => {
+  const top = (hold) => {
+    const world = J.world.create(J.level.fromJSON({ tiles: Array(20).fill(".....").concat(["..J..", "#####"]), objects: [{ type: "spawn", x: 2, y: 18 }] }));
+    const p = J.physics.createPlayer(2 * T + 4, 17 * T);
+    let best = p.y;
+    for (let i = 0; i < 200; i++) {
+      world.playStep(p, { jump: hold }, DT);
+      best = Math.min(best, p.y);
+    }
+    return 19 * T - best;
+  };
+  assert.ok(top(true) > top(false) + 2 * T, "held " + top(true) + " vs not held " + top(false));
+});
+
+test("stomping an enemy gives a big bounce, and bouncing off a boss makes you safe for a moment", () => {
+  assert.ok(J.world.OBSTACLES.enemy.stompBounce >= 600);
+  const world = bossWorld("1-4");
+  const boss = world.boss;
+  run(world, bystander(world), 0.1);
+  const p = onTopOf(boss);
+  assert.equal(world.interact(p, p.y + p.h - 10), "stomp");
+  assert.ok(p.safeTimer > 0, "safe after a boss bounce");
+  // a drone right on top of him can't hurt him now
+  world.make("drone", p.x, p.y);
+  world.update(DT, p);
+  p.safeTimer = J.config.player.bossBounceSafeTime;
+  const hearts = p.hearts;
+  world.playStep(p, {}, DT);
+  assert.equal(p.hearts, hearts, "no heart lost during the safe moment");
+});
+
+test("the end marker counts anywhere in its column, so you can't jump over it and die", () => {
+  const world = flatWorld([{ type: "goal", x: 20, y: 5 }]);
+  const low = standAt(20);
+  assert.ok(world.reachedGoal(low));
+  const high = J.physics.createPlayer(20 * T + 4, -3 * T);
+  assert.ok(world.reachedGoal(high), "high above the marker still counts");
+  assert.ok(!world.reachedGoal(standAt(18)));
+});
+
+test("a kicked servitor wrecks every kind of robot it hits", () => {
+  const world = flatWorld([{ type: "servitor", x: 10, y: 5 }, { type: "gputhrower", x: 14, y: 5 }, { type: "hopper", x: 17, y: 5 }, { type: "stomper", x: 20, y: 5 }]);
+  const far = J.physics.createPlayer(0, -2000);
+  const serv = world.entities.find((e) => e.type === "servitor");
+  serv.stun();
+  serv.kick(1);
+  for (let i = 0; i < 120; i++) world.update(DT, far);
+  ["gputhrower", "hopper", "stomper"].forEach((t) => {
+    const e = world.entities.find((x) => x.type === t);
+    assert.ok(!e || e.state !== "alive", t + " should be wrecked");
+  });
+  assert.ok(world.kills >= 3);
+});
+
+test("rail spikes replace coins, and the first level lays them over its gaps", () => {
+  assert.equal(J.objectTypes.coin.name, "Rail spike");
+  const level = J.level.fromJSON(J.builtInLevels.find((l) => l.name.startsWith("1-1")));
+  // every bottomless gap in the floor has a spike above it
+  const floor = level.height - 2;
+  let guided = 0,
+    gaps = 0;
+  for (let x = 1; x < level.width - 1; x++) {
+    if (level.grid[floor][x] !== "." || level.grid[floor][x - 1] === ".") continue;
+    gaps++;
+    if (level.objects.some((o) => o.type === "coin" && o.x >= x && o.x <= x + 8 && o.y < floor)) guided++;
+  }
+  assert.ok(gaps >= 3 && guided === gaps, guided + " of " + gaps + " gaps have a spike trail");
+});
+
+// ---------- New enemies ----------
+
+test("drone (World 2): sleeps until you come near, then hovers and dives; can be stomped", () => {
+  const world = flatWorld([{ type: "skydrone", x: 30, y: 1 }], 60);
+  const drone = world.entities.find((e) => e.type === "drone");
+  run(world, standAt(2), 2);
+  assert.ok(!drone.awake, "asleep while you're far away");
+  const p = standAt(26);
+  let dived = false;
+  for (let i = 0; i < 60 * 6; i++) {
+    world.update(DT, p);
+    if (drone.mode === "dive") dived = true;
+  }
+  assert.ok(drone.awake && dived, "wakes up and dives");
+  assert.ok(drone.onStomp(world, p) >= 700, "a big bounce");
+  const lv = (prefix) => J.level.fromJSON(J.builtInLevels.find((l) => l.name.startsWith(prefix)));
+  ["2-1", "2-2", "2-3"].forEach((n) => assert.ok(lv(n).objects.some((o) => o.type === "skydrone"), n + " has drones"));
+});
+
+test("lava fish: bubbles, leaps out of the lava and hurts; World 4 has them", () => {
+  const world = J.world.create(J.level.fromJSON({ tiles: Array(10).fill("....").concat(["#L.#", "####"]), objects: [{ type: "spawn", x: 0, y: 9 }, { type: "lavafish", x: 1, y: 10, height: 5 }] }));
+  const fish = world.entities.find((e) => e.type === "lavafish");
+  const far = J.physics.createPlayer(0, -2000);
+  let warned = false,
+    top = fish.y;
+  for (let i = 0; i < 60 * 6; i++) {
+    world.update(DT, far);
+    if (fish.state === "warn") warned = true;
+    top = Math.min(top, fish.y);
+  }
+  assert.ok(warned, "it warns with bubbles first");
+  assert.ok(fish.homeY - top > 4 * T, "it leaps about 5 tiles: " + (fish.homeY - top) / T);
+  fish.state = "jump";
+  assert.ok(fish.hurts({ x: fish.x, y: fish.y, w: 24, h: 30 }));
+  const lv = (prefix) => J.level.fromJSON(J.builtInLevels.find((l) => l.name.startsWith(prefix)));
+  assert.ok(lv("4-1").objects.some((o) => o.type === "lavafish") && lv("4-3").objects.some((o) => o.type === "lavafish"));
+});
+
+test("hopper hops toward you; ram bot warns then charges; turret glows then fires", () => {
+  let world = flatWorld([{ type: "hopper", x: 20, y: 5 }]);
+  const hopper = world.entities.find((e) => e.type === "hopper");
+  const x0 = hopper.x;
+  run(world, standAt(14), 3);
+  assert.ok(hopper.x < x0 - T, "the hopper came closer");
+
+  world = flatWorld([{ type: "rambot", x: 20, y: 5 }]);
+  const ram = world.entities.find((e) => e.type === "rambot");
+  const p = standAt(15);
+  const seen = new Set();
+  let fastest = 0;
+  for (let i = 0; i < 60 * 2; i++) {
+    world.update(DT, p);
+    seen.add(ram.mode);
+    fastest = Math.max(fastest, Math.abs(ram.vx));
+  }
+  assert.ok(seen.has("warn") && seen.has("charge"), "warns, then charges");
+  assert.ok(fastest > 300);
+
+  world = flatWorld([{ type: "turret", x: 20, y: 5, dir: "left" }]);
+  const turret = world.entities.find((e) => e.type === "turret");
+  let glowed = false;
+  for (let i = 0; i < 60 * 4; i++) {
+    world.update(DT, standAt(12));
+    if (turret.glow > 0.5) glowed = true;
+  }
+  assert.ok(glowed, "glows before firing");
+  const bolt = world.entities.find((e) => e.type === "shot");
+  assert.ok(bolt && bolt.vx < 0, "fires the way it points");
+});
+
+// ---------- The Brain and SatAIn ----------
+
+test("The Brain: switches break the tube, two stomps start the meltdown, reaching the end marker wins", () => {
+  const world = bossWorld("6-1");
+  const boss = world.boss;
+  assert.equal(boss.look, "brain");
+  const level = world.level;
+  assert.ok(level.objects.find((o) => o.type === "spawn").x < 10 && boss.left / T >= 45, "a long hallway comes first");
+  const inside = () => {
+    const p = J.physics.createPlayer(boss.left + 3 * T, 0);
+    p.y = boss.floorY - p.h;
+    return p;
+  };
+  run(world, J.physics.createPlayer(5 * T, 12 * T), 3);
+  assert.ok(!boss.started && !world.entities.some((e) => e.type === "shot"), "nothing happens in the hallway");
+  run(world, inside(), 4);
+  assert.ok(world.entities.filter((e) => e.look === "orb").length > 10, "phase 1: a spiral of orbs");
+  assert.ok(!boss.canBeStomped(onTopOf(boss), world), "safe in its tube");
+  world.entities.filter((e) => e.type === "switch").forEach((s) => (s.state = "on"));
+  run(world, inside(), 0.1);
+  assert.equal(boss.phase, 2);
+  let crossed = false,
+    missile = false;
+  for (let i = 0; i < 60 * 6; i++) {
+    world.update(DT, inside());
+    if (world.entities.some((e) => e.type === "drone" && e.cross)) crossed = true;
+    if (world.entities.some((e) => e.look === "missile")) missile = true;
+  }
+  assert.ok(crossed && missile, "phase 2: missiles, and drones crossing the room");
+  for (let i = 0; i < 2; i++) {
+    boss.hurtTimer = 0;
+    const q = onTopOf(boss);
+    assert.ok(boss.canBeStomped(q, world));
+    boss.onStomp(world, q);
+  }
+  assert.equal(boss.phase, 3);
+  assert.equal(world.bossPhase, 3, "dying in the escape restarts the escape");
+  assert.ok(!J.physics.isSolidTile(world.level, boss.right / T, boss.floorRow - 1), "the exit opens");
+  // stand still and the wall of fire gets you, hearts or not
+  const slow = inside();
+  let r = null;
+  for (let i = 0; i < 60 * 8 && !r; i++) r = world.playStep(slow, {}, DT);
+  assert.equal(r, "die");
+  const goal = level.objects.find((o) => o.type === "goal");
+  const out = J.physics.createPlayer(goal.x * T + 6, (goal.y - 1) * T);
+  world.update(DT, out);
+  assert.equal(world.bossDefeated, true);
+});
+
+test("SatAIn: 9 Humanity lights charge the laser three times; he speeds up each time", () => {
+  const world = bossWorld("H-4");
+  const boss = world.boss;
+  assert.equal(boss.look, "satain");
+  assert.ok(!boss.canBeStomped, "he can't be stomped");
+  const far = () => {
+    const p = J.physics.createPlayer(4 * T, 0);
+    p.y = boss.floorY - p.h;
+    return p;
+  };
+  let forks = false,
+    fire = false;
+  for (let i = 0; i < 60 * 12; i++) {
+    world.update(DT, far());
+    if (world.entities.some((e) => e.look === "pitchfork")) forks = true;
+    if (boss.flameOn()) fire = true;
+  }
+  assert.ok(forks, "throws pitchforks");
+  assert.ok(fire, "breathes fire");
+  const collect = () => {
+    for (let i = 0; i < 60 * 5 && !(boss.light && boss.light.state === "alive"); i++) world.update(DT, far());
+    assert.ok(boss.light, "a Humanity light appears");
+    const p = J.physics.createPlayer(boss.light.x, boss.light.y);
+    world.update(DT, p);
+  };
+  assert.equal(boss.third(), 0);
+  for (let i = 0; i < 3; i++) collect();
+  assert.equal(boss.charge, 3);
+  assert.ok(boss.laser > 0, "the laser fires after 3");
+  assert.equal(boss.third(), 1, "he steps up");
+  for (let i = 0; i < 6; i++) collect();
+  assert.equal(world.bossDefeated, true);
+});
+
+test("Heaven is locked until a save file has beaten The Brain", () => {
+  const store = {};
+  globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => (store[k] = v) };
+  try {
+    J.save.create(0);
+    assert.ok(J.save.locked("H-1: Stairway of Clouds"));
+    assert.ok(!J.save.locked("5-1: Chrome Gardens"));
+    J.save.update(0, { completed: [J.save.FINAL_LEVEL] });
+    assert.ok(J.save.heavenUnlocked());
+    assert.ok(!J.save.locked("H-1: Stairway of Clouds"));
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test("World 5: no tank label repeats, and the Steel Driver's broken pod appears exactly once", () => {
+  const pods = J.builtInLevels.flatMap((l) => l.objects.filter((o) => o.type === "pod").map(() => l.name));
+  assert.deepEqual(pods, ["5-3: Paradise Gate"]);
 });

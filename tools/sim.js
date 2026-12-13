@@ -59,14 +59,12 @@ function replay(J, data, inputs) {
   const spawn = J.level.findSpawn(level);
   const p = J.physics.createPlayerAtTile(spawn.x, spawn.y);
   const world = J.world.create(level);
-  const goal = level.objects.find((o) => o.type === "goal");
-  const goalBox = goal ? { x: goal.x * T + 4, y: goal.y * T, w: T - 8, h: T } : null;
   for (let i = 0; i < inputs.length; i++) {
     const m = inputs[i];
     const input = { left: !!(m & 1), right: !!(m & 2), jump: !!(m & 4), down: !!(m & 8) };
     const r = world.playStep(p, input, J.config.FIXED_STEP);
     if (r) return { won: false, reason: (r === "hit" ? "got hit" : "died") + " at frame " + i + ", tile " + Math.floor(p.x / T) + "," + Math.floor(p.y / T) };
-    if ((goalBox && J.physics.overlaps(p, goalBox)) || world.bossDefeated) return { won: true, frames: i + 1 };
+    if ((!world.boss && world.reachedGoal(p)) || world.bossDefeated) return { won: true, frames: i + 1 };
   }
   return { won: false, reason: "ran out of moves at tile " + Math.floor(p.x / T) + "," + Math.floor(p.y / T) };
 }
