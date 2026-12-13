@@ -173,7 +173,7 @@ function solve(data) {
       else if (e.type === "enemy") parts.push(e.state[0] + Math.floor(e.x / 64));
       else if (e.type === "train") parts.push("t" + e.state[0]);
       else if (e.type === "fallingtree") parts.push("f" + e.state[0]);
-      else if (e.type === "gear" || e.type === "buzzbit" || e.type === "gputhrower" || e.type === "stomper")
+      else if (e.type === "gear" || e.type === "buzzbit" || e.type === "gputhrower" || e.type === "spikethrower" || e.type === "hammerthrower" || e.type === "stomper")
         parts.push(e.type[0] + e.state[0] + Math.floor(e.x / 32) + "/" + Math.floor(e.y / 32));
       else if (e.type === "oncoming" || e.type === "shot" || e.type === "drone" || e.type === "tentacle" || e.minion)
         parts.push(e.type[0] + Math.floor(e.x / 48) + "/" + Math.floor(e.y / 48) + (e.state ? e.state[0] : ""));
@@ -188,38 +188,98 @@ function solve(data) {
   const stageCount = new Map();
   let topStage = -Infinity;
   const STAGE_KEEP = 300;
+  const STUCK_AFTER = 60000; // tries without getting any further before going back a stage
+  // On ordinary levels the stages are the checkpoints: a stage is passed once the robot is a couple
+  // of tiles closer to the goal than that checkpoint.
+  const checkpointDist = level.objects
+    .filter((o) => o.type === "checkpoint")
+    .map((o) => dist[Math.min(level.height - 1, o.y)][o.x])
+    .filter((d) => d !== Infinity);
   function stageOf(s) {
     const b = s.world.boss;
-    return b ? Math.floor(b.progress()) : 0;
+    if (b) return Math.floor(b.progress());
+    const tx = Math.max(0, Math.min(level.width - 1, Math.floor((s.p.x + s.p.w / 2) / T)));
+    const ty = Math.max(0, Math.min(level.height - 1, Math.floor((s.p.y + s.p.h - 1) / T)));
+    const d = dist[ty][tx];
+    if (d === Infinity) return 0;
+    let n = 0;
+    for (const c of checkpointDist) if (d < c - 2) n++;
+    return n;
+  }
+  // Sometimes every moment at the newest stage turns out to be a dead end (say, the robot ran past
+  // the last safe platform with a train already on its way). So the stage before is kept as a
+  // backup: if the robot stops getting anywhere, it goes back to the backup and never drops that stage again.
+  let backup = null;
+  const neverDrop = new Set();
+  let lastGain = 0;
+  let now = 0;
+  function settled(stage) {
+    return !neverDrop.has(stage) && (stageCount.get(stage) || 0) >= STAGE_KEEP;
   }
   function add(s, parent, macro) {
     const k = keyOf(s);
     if (cells.has(k)) return false;
     const stage = stageOf(s);
-    if (stage < topStage && (stageCount.get(topStage) || 0) >= STAGE_KEEP) return false; // an old stage we've moved on from
+    if (stage < topStage && settled(topStage)) return false; // an old stage we've moved on from
     const node = { s, parent, macro, score: progress(s), chosen: 0, key: k, stage };
     cells.set(k, node);
     list.push(node);
     stageCount.set(stage, (stageCount.get(stage) || 0) + 1);
     if (stage > topStage) topStage = stage;
-    if (stage === topStage && stageCount.get(stage) === STAGE_KEEP) {
+    if (stage === topStage && !neverDrop.has(stage) && stageCount.get(stage) === STAGE_KEEP) {
       const keep = [];
+      const dropped = [];
       for (const n of list) {
         if (n.stage < topStage) {
           cells.delete(n.key);
-          n.s = null; // keep only its moves (later moments still need them to replay the route)
+          dropped.push(n);
         } else keep.push(n);
       }
-      list.length = 0;
-      list.push(...keep);
-      if (!best.s) best = node;
+      if (dropped.length) {
+        // only the newest backup keeps its saved moments; older ones keep just their moves
+        // (later moments still need those to replay the route)
+        if (backup) for (const n of backup.nodes) n.s = null;
+        backup = { nodes: dropped, stage: topStage };
+        list.length = 0;
+        for (const n of keep) list.push(n);
+        lastGain = now;
+      }
     }
     return true;
+  }
+  function goBack() {
+    // Throw away the stuck stage and carry on from the one before it.
+    const stuck = backup.stage;
+    const keep = [];
+    for (const n of list) {
+      if (n.stage >= stuck) {
+        cells.delete(n.key);
+        n.s = null;
+      } else keep.push(n);
+    }
+    list.length = 0;
+    for (const n of keep) list.push(n);
+    for (const n of backup.nodes) {
+      cells.set(n.key, n);
+      list.push(n);
+    }
+    stageCount.clear();
+    for (const n of list) stageCount.set(n.stage, (stageCount.get(n.stage) || 0) + 1);
+    neverDrop.add(stuck);
+    topStage = -Infinity;
+    best = list[0];
+    for (const n of list) {
+      if (n.stage > topStage) topStage = n.stage;
+      if (n.score > best.score) best = n;
+    }
+    backup = null;
+    lastGain = now;
   }
   add({ p: p0, world: world0 }, null, []);
   let best = list[0];
 
   for (let it = 0; it < tries; it++) {
+    now = it;
     // Pick where to explore from: usually one of the most-advanced spots, sometimes anywhere.
     let node;
     if (rng() < 0.65) {
@@ -231,6 +291,7 @@ function solve(data) {
     } else {
       node = list[Math.floor(rng() * list.length)];
     }
+    if (!node) throw new Error("solver bug: empty pick, list " + list.length + " top " + topStage + " counts " + JSON.stringify([...stageCount]));
     node.chosen++;
     const s = cloneState(node.s, level);
     const macro = randomMacro();
@@ -257,7 +318,11 @@ function solve(data) {
       inputs.push(...used_macro);
       return { inputs, iterations: it, cells: list.length };
     }
-    if (add(s, node, used_macro) && list[list.length - 1].score > best.score) best = list[list.length - 1];
+    if (add(s, node, used_macro) && (!best.s || list[list.length - 1].score > best.score)) {
+      best = list[list.length - 1];
+      lastGain = it;
+    }
+    if (backup && it - lastGain > STUCK_AFTER) goBack();
   }
   const bp = best.s.p;
   if (process.env.SOLVE_DEBUG) {

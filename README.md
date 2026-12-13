@@ -40,8 +40,8 @@ Each world tells a little story through its backgrounds as you go.
 
 | World | Levels | The story you see | What's new |
 | --- | --- | --- | --- |
-| 1: The Desert Line | 1-1 The Rail Yard, 1-2 Dust Devil Flats, 1-3 Water Tower Junction, 1-4 Boss: The Tech CEO | 1-1 is a quiet old rail yard; in 1-2 robot crews are building a new railroad in the distance; in 1-3 there are cranes, a track-laying engine and crews everywhere | The basics: gaps, robots, first spikes, crumbling bridges, a first moving platform |
-| 2: The Canyon Line | 2-1 Down the Line, 2-2 The Noon Freight, 2-3 The Midnight Express, 2-4 Boss: The Machine | Red rock canyon by day, then at night | 2-1: walk the tracks and climb onto platforms when a train comes (the horn warns you). 2-2 and 2-3: ride on top of a moving train, by day and by night. Fall between the cars and the wheels get you |
+| 1: The Desert Line | 1-1 The Rail Yard, 1-2 Dust Devil Flats, 1-3 Water Tower Junction, 1-4 Boss: The Tech CEO | 1-1 is a quiet old rail yard; in 1-2 robot crews are building a new railroad and a freight train rolls by in the distance; in 1-3 there are cranes, two trains and crews everywhere. The robots here are dressed as a rail gang (striped caps, neckerchiefs, denim bibs) but are all machine underneath | The basics: gaps, robots, first spikes, crumbling bridges, a first moving platform |
+| 2: The Canyon Line | 2-1 Down the Line, 2-2 The Noon Freight, 2-3 The Midnight Express, 2-4 Boss: The Machine | Red rock canyon by day, then at night | 2-1: walk the tracks and climb onto platforms when a train comes (the horn warns you). 2-2 and 2-3: ride on top of a moving train, by day and by night. Fall between the cars and the wheels get you. New robots: spike throwers and hammer chuckers |
 | 3: The Jungle | 3-1 Overgrown Line, 3-2 Timber Road, 3-3 Rusted Temple, 3-4 Boss: The Clear-Cutter | 3-1 is a lush jungle with flowers and butterflies; in 3-2 the loggers arrive (stumps, smoke, pylons); 3-3 is clear-cut: stumps, log piles, smog and a brown, polluted river. The robots here dress as lumberjacks | Falling trees ("TIMBER!"), buzz bits, polluted water |
 | 4: The Factory | 4-1 Smelter Floor, 4-2 Assembly Line, 4-3 Furnace Core, 4-4 Boss: The Machine King | Smokestacks and girders; 4-3 is a forge with crucibles pouring molten metal | 4-1: giant gears that kill in one touch. 4-2: halfway through, the power fails and the lights go out. 4-3: a floor of lava (falling in kills you outright) |
 | 5: Inside the Machine | 5-1 Chrome Gardens, 5-2 The Server Spires, 5-3 Paradise Gate, 5-4 Boss: The Network | Dark. Behind the AI's gleaming front, people sleep in glowing tanks, wired up to power the robots' cores. Each tank is labelled with the job the AI took and the year: artists and musicians first (5-1), then engineers, mathematicians and doctors (5-2), then everyone (5-3), and one tank smashed open from the inside: STEEL DRIVER, ESCAPED | Slippery chrome, a tall tower over spikes, and every trap at once |
@@ -151,6 +151,8 @@ Use **W / H** and **Resize** to change the level size (the bottom-left corner st
 | Crusher | A heavy 2x2 block. When you walk underneath, it shakes, slams down, waits, and slowly rises |
 | Sweeper bot | A little robot with a spinning brush. Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it; touching it any other way kills you |
 | GPU thrower | A robot that lobs graphics cards at you in an arc when you're in range. Stomp it |
+| Spike thrower | Throws rail spikes fast and flat, in a shallow arc: jump them. Stomp it |
+| Hammer chucker | Lobs hammers high in an arc so they come down where you're standing: keep moving. Stomp it |
 | Stomper | A heavy robot that jumps and slams down, sending a shockwave along the floor both ways: jump over the waves. Stomp it |
 | Buzz bit | A small drone with a spinning saw blade underneath. Flies back and forth along a path (drag it out like a moving platform's). The blade hurts; land on the drone on top to knock it down |
 | Falling tree | A half-cut tree. When you get close it shakes ("TIMBER!") and topples over in its direction (press **R** to choose left or right). Getting hit costs a heart. Once it's down it's a log you can stand on |
@@ -243,3 +245,11 @@ npm run solve -- 2-3
 (use the level's number, or leave it off to do every level; it can take a few minutes). It prints
 `solved` for each level it beats. If it prints `FAILED`, it says how far it got: look there for a jump
 that's too high or too long. John Henry can jump about 3.5 blocks up and 5 blocks across at full speed.
+
+The robot only counts a win where John Henry **never gets hit**, so every level can be beaten without
+losing a heart. It works through a level in stages (checkpoints, or the steps of a boss fight), and if a
+stage turns out to be a dead end it goes back one. For a hard level, give it more tries:
+`npm run solve -- 5-4 --tries 3000000`. To test from the middle of a level, add `--start 96,14`
+(a tile position; the result isn't saved).
+
+The main game's levels are generated from short scripts in [`tools/levelgen/`](tools/levelgen/README.md).

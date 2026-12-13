@@ -41,6 +41,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     network: { hp: 3, tentacleEvery: [2.6, 3.2, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, tentacleLength: 13, droneEvery: [5, 4.2, 3.8], maxDrones: 3, ringEvery: 2.0, ringCount: 10, ringSpeed: 95, hurtTime: 1.5 },
     // The two enemies.
     gpuThrower: { every: 2.4, range: 12, throwSpeed: 560, gravity: 1400, maxSpeed: 280 },
+    // World 2's rail gang. Both throw in an arc:
+    //   spike thrower: fast, low and flat (jump it or duck under the top of its arc)
+    //   hammer chucker: slow, high lob aimed at where you're standing (keep moving)
+    spikeThrower: { every: 2.0, range: 11, speed: 330, lift: 200, gravity: 520 },
+    hammerThrower: { every: 2.8, range: 12, throwSpeed: 640, gravity: 1300, maxSpeed: 260 },
     stomper: { every: 3.0, jumpSpeed: 520, waveSpeed: 230, waveLife: 1.6 },
     drone: { speed: 110, life: 9, bounce: 700, hoverHeight: 165, hoverTime: 2.6, warnTime: 0.5, diveTime: 1.0, diveSpeed: 260 },
   };
@@ -423,6 +428,62 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   GpuThrower.prototype.onTouch = function () {
     return this.state === "alive" ? "die" : null;
   };
+
+  // ---------- World 2's rail gang: spike thrower and hammer chucker ----------
+  // They work like the GPU thrower (stand still, throw when you're in range, stomp to beat them),
+  // but each has its own kind of arc. Numbers in BOSS_NUMBERS.spikeThrower / hammerThrower.
+  function makeThrower(type, throwIt) {
+    function Thrower(o) {
+      GpuThrower.call(this, o);
+      this.type = type;
+      this.timer = 1.2;
+    }
+    Thrower.prototype = Object.create(GpuThrower.prototype);
+    Thrower.prototype.update = function (dt, world) {
+      if (this.state === "squashed") {
+        this.timer -= dt;
+        if (this.timer <= 0) this.state = "gone";
+        return;
+      }
+      if (this.state !== "alive") return;
+      this.vy = Math.min(this.vy + J.config.physics.gravity * dt, J.config.physics.maxFallSpeed);
+      J.physics.moveY(this, world.level, dt, false, world.solidsExcept(this));
+      this.throwAnim = Math.max(0, this.throwAnim - dt);
+      var p = world.player;
+      if (!p || p.dead) return;
+      this.facing = dirFrom(this, p);
+      var dx = p.x + p.w / 2 - (this.x + this.w / 2);
+      this.timer -= dt;
+      var c = throwIt.numbers();
+      if (this.timer <= 0 && Math.abs(dx) < c.range * T()) {
+        this.timer = c.every;
+        this.throwAnim = 0.3;
+        throwIt.launch(this, world, dx, c);
+      }
+      if (this.y > world.level.height * T() + 64) this.state = "gone";
+    };
+    return Thrower;
+  }
+  var SpikeThrower = makeThrower("spikethrower", {
+    numbers: function () {
+      return BOSS_NUMBERS.spikeThrower;
+    },
+    // A rail spike, thrown hard and flat: it rises a little, then drops.
+    launch: function (e, world, dx, c) {
+      shoot(world, { x: e.x + e.w / 2 - 9, y: e.y + 4, w: 18, h: 6, vx: e.facing * c.speed, vy: -c.lift, gravity: c.gravity, look: "spike", life: 3 });
+    },
+  });
+  var HammerThrower = makeThrower("hammerthrower", {
+    numbers: function () {
+      return BOSS_NUMBERS.hammerThrower;
+    },
+    // A hammer, lobbed high so it comes down where John Henry is standing now.
+    launch: function (e, world, dx, c) {
+      var flight = (2 * c.throwSpeed) / c.gravity;
+      var vx = Math.max(-c.maxSpeed, Math.min(c.maxSpeed, dx / flight));
+      shoot(world, { x: e.x + e.w / 2 - 8, y: e.y - 8, w: 16, h: 16, vx: vx, vy: -c.throwSpeed, gravity: c.gravity, look: "hammer", life: 4 });
+    },
+  });
 
   // ---------- Stomper: a heavy robot that jumps and slams down, sending shockwaves along the floor ----------
   function Stomper(o) {
@@ -1052,6 +1113,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       canBeStomped: function (p) {
         return this.phase === 3 && this.hurtTimer === 0 && this.state !== "broken" && overlaps(p, this);
       },
+      // Once you reach the arena the camera stops following you and shows the whole arena,
+      // so you can always see the core, the switches and the orbs.
+      cameraY: function () {
+        return this.phase >= 2 ? this.arenaY - 2 + T() - J.config.VIEW_HEIGHT : null;
+      },
       // Where to land to hurt it right now (or null): used by the level-solving robot.
       stompTarget: function () {
         return this.phase === 3 && this.state !== "broken" ? { x: this.x + this.w / 2, y: this.y } : null;
@@ -1398,6 +1464,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   C.tentacle = Tentacle;
   C.switch = Switch;
   C.gputhrower = GpuThrower;
+  C.spikethrower = SpikeThrower;
+  C.hammerthrower = HammerThrower;
   C.stomper = Stomper;
   C.train = TrainTrigger;
   C.fallingtree = FallingTree;
