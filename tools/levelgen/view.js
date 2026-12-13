@@ -1,0 +1,12 @@
+const {loadGame}=require('../sim.js');
+const J=loadGame();
+const [pre,x0,x1]=process.argv.slice(2);
+const d=J.builtInLevels.find(l=>l.name.startsWith(pre));
+const lv=J.level.fromJSON(d);
+const g=lv.grid.map(r=>r.slice());
+const sym={enemy:'e',servitor:'s',crusher:'C',firebar:'*',flamejet:'j',platform:'P',crumble:'c',checkpoint:'k',goal:'G',datacenter:'D',spawn:'@',coin:'o',boss:'X'};
+lv.objects.forEach(o=>{ if(g[o.y]) g[o.y][o.x]=sym[o.type]||'?'; if(o.type==='platform'&&g[o.toY]) g[o.toY][o.toX]='p';});
+const a=+x0||0,b=+x1||lv.width;
+let hdr='';for(let x=a;x<b;x++)hdr+=(x%10==0?String(x/10%10):' ');
+console.log('   '+hdr);
+g.forEach((r,y)=>console.log(String(y).padStart(2)+' '+r.slice(a,b).join('')));

@@ -1,6 +1,8 @@
 // world.js
 // The obstacles that move or change during play: flame jets, fire bars, moving platforms,
-// crumbling blocks, crushers and AI robot enemies.
+// crumbling blocks and crushers. This file also runs the world: it keeps the list of
+// everything in a level, the hearts, and one step of play (playStep).
+// The robot enemies are in js/enemies/, the bigger hazards in hazards.js, the bosses in bosses.js.
 //
 // Each obstacle is an "entity": a small object that remembers its own state
 // (where it is, whether it is on or off...) and has these functions:
@@ -30,6 +32,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     enemy: { speed: 60, width: 26, height: 22, stompBounce: 480 }, // sweeper bot
     servitor: { speed: 45, width: 24, height: 30, stunnedHeight: 16, stunTime: 4, slideSpeed: 420, kickGrace: 0.25 },
   };
+
 
   var DIR_VECTORS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -280,140 +283,6 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return this.state === "falling" && overlaps(p, this);
   };
 
-  // ---------- Sweeper bot ----------
-  // Rolls back and forth, turning at walls and ledges. Jump on its head to defeat it.
-  function Enemy(o) {
-    var c = OBSTACLES.enemy;
-    this.type = "enemy";
-    this.w = c.width;
-    this.h = c.height;
-    this.x = o.x * T() + (T() - this.w) / 2;
-    this.y = (o.y + 1) * T() - this.h;
-    this.vx = -c.speed;
-    this.vy = 0;
-    this.onGround = false;
-    this.state = "alive"; // alive -> squashed -> gone
-    this.timer = 0;
-  }
-  Enemy.prototype.update = function (dt, world) {
-    var c = OBSTACLES.enemy;
-    if (this.state === "squashed") {
-      this.timer -= dt;
-      if (this.timer <= 0) this.state = "gone";
-      return;
-    }
-    if (this.state !== "alive") return;
-    var level = world.level;
-    var s = T();
-    var dir = this.vx < 0 ? -1 : 1;
-    this.vy = Math.min(this.vy + Jumper.config.physics.gravity * dt, Jumper.config.physics.maxFallSpeed);
-    var solids = world.solidsExcept(this);
-    var hitWall = Jumper.physics.moveX(this, level, dt, solids);
-    this.vx = dir * c.speed;
-    var landing = Jumper.physics.moveY(this, level, dt, false, solids);
-    this.onGround = !!(landing.tile || landing.solid);
-    if (hitWall) {
-      this.vx = -this.vx;
-    } else if (this.onGround) {
-      // Turn around at a ledge: is there ground just ahead of our front foot?
-      var footX = dir > 0 ? this.x + this.w + 1 : this.x - 1;
-      var tx = Math.floor(footX / s);
-      var ty = Math.floor((this.y + this.h + 1) / s);
-      var t = Jumper.tiles.get(Jumper.level.getTile(level, tx, ty));
-      var groundAhead = t.solid || t.oneWay;
-      if (!groundAhead && landing.solid) groundAhead = footX >= landing.solid.x && footX <= landing.solid.x + landing.solid.w;
-      if (!groundAhead) this.vx = -this.vx;
-    }
-    if (this.y > level.height * s + 64) this.state = "gone";
-  };
-  Enemy.prototype.solid = function () {
-    return null;
-  };
-  // Touching the enemy hurts, unless you land on its head (handled in World.interact).
-  Enemy.prototype.hurts = function (p) {
-    return this.state === "alive" && overlaps(p, this);
-  };
-
-  // ---------- Servitor ----------
-  // A taller robot. Stomp it and it folds up and powers down (stunned) for a few seconds.
-  // Touch a stunned servitor from the side to kick it: it slides along the ground,
-  // wrecking every robot it hits and bouncing off walls. A sliding servitor is dangerous to you too,
-  // so jump on it to stop it. If you leave a stunned servitor alone, it reboots and walks again.
-  function Servitor(o) {
-    var c = OBSTACLES.servitor;
-    this.type = "servitor";
-    this.w = c.width;
-    this.h = c.height;
-    this.x = o.x * T() + (T() - this.w) / 2;
-    this.y = (o.y + 1) * T() - this.h;
-    this.vx = -c.speed;
-    this.vy = 0;
-    this.state = "walking"; // walking -> stunned -> sliding (or back to walking) ... -> gone
-    this.timer = 0;
-    this.graceTimer = 0; // right after a kick, the slide can't hurt you
-  }
-  Servitor.prototype.setHeight = function (h) {
-    var bottom = this.y + this.h;
-    this.h = h;
-    this.y = bottom - h;
-  };
-  Servitor.prototype.stun = function () {
-    this.state = "stunned";
-    this.timer = OBSTACLES.servitor.stunTime;
-    this.vx = 0;
-    this.setHeight(OBSTACLES.servitor.stunnedHeight);
-  };
-  Servitor.prototype.kick = function (dir) {
-    this.state = "sliding";
-    this.vx = dir * OBSTACLES.servitor.slideSpeed;
-    this.graceTimer = OBSTACLES.servitor.kickGrace;
-  };
-  Servitor.prototype.update = function (dt, world) {
-    var c = OBSTACLES.servitor;
-    if (this.state === "gone") return;
-    this.graceTimer = Math.max(0, this.graceTimer - dt);
-    if (this.state === "stunned") {
-      this.timer -= dt;
-      if (this.timer <= 0) {
-        this.state = "walking";
-        this.setHeight(c.height);
-        this.vx = -c.speed;
-      }
-    }
-    var level = world.level;
-    var dir = this.vx < 0 ? -1 : 1;
-    var speed = Math.abs(this.vx);
-    this.vy = Math.min(this.vy + Jumper.config.physics.gravity * dt, Jumper.config.physics.maxFallSpeed);
-    var solids = world.solidsExcept(this);
-    var hitWall = Jumper.physics.moveX(this, level, dt, solids);
-    this.vx = dir * speed;
-    var landing = Jumper.physics.moveY(this, level, dt, false, solids);
-    if (hitWall) this.vx = -this.vx;
-    else if (this.state === "walking" && (landing.tile || landing.solid) && !groundAhead(this, level, dir, landing)) this.vx = -this.vx;
-
-    // A sliding servitor wrecks any robot it hits.
-    if (this.state === "sliding") {
-      var self = this;
-      world.entities.forEach(function (e) {
-        if (e === self || !overlaps(self, e)) return;
-        if (e.type === "enemy" && e.state === "alive") {
-          e.state = "squashed";
-          e.timer = 0.4;
-        } else if (e.type === "servitor" && e.state !== "gone") {
-          e.state = "gone";
-        }
-      });
-    }
-    if (this.y > level.height * T() + 64) this.state = "gone";
-  };
-  Servitor.prototype.solid = function () {
-    return null;
-  };
-  Servitor.prototype.hurts = function (p) {
-    if (this.state === "gone" || !overlaps(p, this)) return false;
-    return true; // world.interact decides between stomp, kick and getting hurt
-  };
-
   // Is there ground just ahead of a walker's front foot? (So it can turn around at ledges.)
   function groundAhead(body, level, dir, landing) {
     var s = T();
@@ -429,23 +298,54 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     platform: Platform,
     crumble: Crumble,
     crusher: Crusher,
-    enemy: Enemy,
-    servitor: Servitor,
+    // The enemies (js/enemies/), the bigger hazards (hazards.js) and the bosses (bosses.js) add themselves here.
   };
 
   // ---------- The world: all entities together ----------
 
-  function createWorld(level) {
+  // options.bossPhase: start the boss at a later phase (after dying past a boss checkpoint).
+  function createWorld(level, options) {
+    options = options || {};
+    var hasBoss = level.objects.some(function (o) {
+      return o.type === "boss";
+    });
+    if (hasBoss) {
+      // Some bosses change the blocks (The Machine lays track), so they get their own copy of the level.
+      level = Object.assign({}, level, {
+        grid: level.grid.map(function (row) {
+          return row.slice();
+        }),
+      });
+    }
     var world = {
       level: level,
       time: 0,
       shake: 0,
       player: null,
       entities: [],
+      pending: [], // things spawned during this step (added once every entity has moved)
+      kills: 0, // robots wrecked so far (some bosses count them)
+      scroll: null, // { x, speed } when the screen scrolls by itself (The Machine's fight)
+      bossDefeated: false,
+      bossPhase: options.bossPhase || 0,
     };
     level.objects.forEach(function (o) {
-      if (CONSTRUCTORS[o.type]) world.entities.push(new CONSTRUCTORS[o.type](o));
+      if (CONSTRUCTORS[o.type]) world.entities.push(new CONSTRUCTORS[o.type](o, level, world));
     });
+
+    // Add a new entity (a drone, a missile, a minion...) during play.
+    world.spawn = function (e) {
+      world.pending.push(e);
+      return e;
+    };
+    // Make an entity of a type from tiles.js / bosses.js at pixel position (x, y) (its top-left corner).
+    world.make = function (type, x, y, extra) {
+      var e = new CONSTRUCTORS[type]({ type: type, x: 0, y: 0 }, level, world);
+      e.x = x;
+      e.y = y;
+      if (extra) Object.assign(e, extra);
+      return world.spawn(e);
+    };
 
     // Boxes the player collides with this step. Each remembers which entity it belongs to.
     world.solidsExcept = function (skip) {
@@ -472,6 +372,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       world.entities.forEach(function (e) {
         e.update(dt, world);
       });
+      if (world.pending.length) {
+        world.entities = world.entities.concat(world.pending);
+        world.pending = [];
+      }
+      // Throw away short-lived things (shots, drones...) once they are finished.
+      if (world.entities.some(function (e) { return e.temporary && e.state === "gone"; })) {
+        world.entities = world.entities.filter(function (e) {
+          return !(e.temporary && e.state === "gone");
+        });
+      }
+      if (world.scroll) world.scroll.x = Math.min(world.scroll.max, world.scroll.x + world.scroll.speed * dt);
       if (player && player.groundSolid) {
         var e = player.groundSolid.entity;
         if (e && (e.dx || e.dy)) {
@@ -513,7 +424,21 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           }
           continue;
         }
+        // Bosses, drones, shots... (bosses.js): each one says if it can be stomped
+        // and what happens when you touch it.
+        if (e.onStomp) {
+          if (fromAbove && e.canBeStomped(player, world)) {
+            player.vy = -e.onStomp(world, player); // onStomp returns how high to bounce
+            player.jumpCutAvailable = true;
+            result = "stomp";
+            continue;
+          }
+          var touch = e.onTouch ? e.onTouch(world, player) : "die";
+          if (touch === "die" || touch === "fatal") return touch; // "fatal" kills even with hearts left
+          continue;
+        }
         if (e.type === "enemy" && fromAbove) {
+          world.kills++;
           e.state = "squashed";
           e.timer = 0.4;
           player.vy = -OBSTACLES.enemy.stompBounce;
@@ -526,8 +451,60 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       return result;
     };
 
+    // The boss of this level, if it has one.
+    world.boss = null;
+    world.entities.forEach(function (e) {
+      if (e.type === "boss") world.boss = e;
+    });
+
+    // One full step of play for the player: obstacles move, the player moves, then we check
+    // what the player touched. The game (game.js) and the automated level checks (tests/) both
+    // use this, so the checks play by exactly the same rules as you do.
+    // Returns "die" if the player died this step, otherwise null.
+    // Returns "die" if the player died this step, "hit" if they lost a heart, otherwise null.
+    //
+    // Hearts: a hit from an enemy, a hazard block or a shot takes one heart and makes John Henry
+    // flash for a moment (player.hurtTimer), when nothing can hurt him. The last heart's hit kills.
+    // Falling out of the level, getting squashed and the train wheels always kill.
+    world.playStep = function (player, input, dt) {
+      var hit = false;
+      player.hurtTimer = Math.max(0, (player.hurtTimer || 0) - dt);
+      world.update(dt, player);
+      var touched = world.interact(player, player.y + player.h);
+      if (touched === "fatal") return (player.dead = true), "die";
+      if (touched === "die") hit = true;
+      var prevBottom = player.y + player.h;
+      var events = Jumper.physics.step(player, world.level, input, dt, world.solids());
+      if (events.indexOf("fatal") >= 0) return "die";
+      if (events.indexOf("die") >= 0) {
+        player.dead = false;
+        hit = true;
+      }
+      if (world.scroll) {
+        // A scrolling screen pushes you along from the left edge and you can't run off its right edge.
+        var left = world.scroll.x,
+          right = world.scroll.x + Jumper.config.VIEW_WIDTH;
+        if (player.x < left) player.x = left;
+        if (player.x + player.w > right) player.x = right - player.w;
+        if (Jumper.physics.isSquashed(player, world.level, world.solids())) return "die";
+      }
+      touched = world.interact(player, prevBottom);
+      if (touched === "fatal") return (player.dead = true), "die";
+      if (touched === "die") hit = true;
+      if (!hit) return null;
+      if (player.hurtTimer > 0) return null; // still flashing from the last hit
+      if ((player.hearts || 1) <= 1) {
+        player.dead = true;
+        return "die";
+      }
+      player.hearts--;
+      player.hurtTimer = Jumper.config.player.hurtTime;
+      player.vy = Math.min(player.vy, -380); // knocked up a little
+      return "hit";
+    };
+
     return world;
   }
 
-  Jumper.world = { OBSTACLES: OBSTACLES, create: createWorld };
+  Jumper.world = { OBSTACLES: OBSTACLES, CONSTRUCTORS: CONSTRUCTORS, create: createWorld, groundAhead: groundAhead };
 })();

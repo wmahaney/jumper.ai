@@ -350,6 +350,8 @@
       redoStack = [];
     }
     $("level-name").value = level.name;
+    $("level-theme").value = level.theme || "classic";
+    $("level-train").checked = !!level.train;
     $("level-width").value = level.width;
     $("level-height").value = level.height;
     resizeCanvas();
@@ -475,6 +477,25 @@
     reader.readAsText(file);
   });
 
+  // The "Look" menu: which world's background and block colours this level uses.
+  J.THEMES.forEach(function (id) {
+    var opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = J.THEME_NAMES[id];
+    $("level-theme").appendChild(opt);
+  });
+  $("level-theme").addEventListener("change", function (e) {
+    pushUndo(snapshot());
+    level.theme = e.target.value;
+    changed();
+  });
+
+  $("level-train").addEventListener("change", function (e) {
+    pushUndo(snapshot());
+    level.train = e.target.checked;
+    changed();
+  });
+
   $("level-name").addEventListener("change", function (e) {
     pushUndo(snapshot());
     level.name = e.target.value || "Untitled level";
@@ -488,6 +509,8 @@
     if (w === level.width && h === level.height) return;
     pushUndo(snapshot());
     var resized = J.level.createEmpty(w, h, level.name, false);
+    resized.theme = level.theme;
+    resized.train = level.train;
     var dy = h - level.height; // rows added at the top (negative = rows removed from the top)
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
@@ -497,7 +520,10 @@
     }
     resized.objects = level.objects
       .map(function (o) {
-        return { type: o.type, x: o.x, y: o.y + dy };
+        var moved = Object.assign({}, o, { y: o.y + dy }); // keep direction and path settings
+        if (moved.toY !== undefined) moved.toY = Math.max(0, Math.min(h - 1, moved.toY + dy));
+        if (moved.toX !== undefined) moved.toX = Math.min(w - 1, moved.toX);
+        return moved;
       })
       .filter(function (o) {
         return o.x < w && o.y >= 0 && o.y < h;

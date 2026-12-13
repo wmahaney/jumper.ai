@@ -11,6 +11,7 @@
   var VIEW_H = canvas.height;
 
   var state = null; // everything about the level being played (set in startLevel)
+  var cardsSeen = {}; // boss levels whose title card has already played (since the game was opened)
   var menu = { open: true, screen: "main", index: 0 }; // the title menu (see title.js)
   var menuTime = 0;
   var debug = false;
@@ -37,6 +38,15 @@
       complete: false,
       camera: { x: 0, y: 0 },
     };
+    // Boss levels open with a title card naming the boss (press Enter or Space to skip it).
+    var bossObj = level.objects.some(function (o) {
+      return o.type === "boss";
+    });
+    var kind = bossObj && J.world.BOSSES[level.theme];
+    // It only plays the first time you start that fight: not after dying, and not when you restart (R).
+    var first = kind && !cardsSeen[level.name];
+    if (first) cardsSeen[level.name] = true;
+    state.card = first ? { name: kind.name, tagline: kind.tagline, world: J.save.worldOf(level.name), t: 3 } : null;
     spawnPlayer();
     snapCamera();
     document.title = J.title.NAME + " - " + level.name;
@@ -46,7 +56,9 @@
   function spawnPlayer() {
     state.player = J.physics.createPlayerAtTile(state.respawn.x, state.respawn.y);
     state.player.jumpHeld = J.input.read().jump; // a jump key still held from the menu shouldn't jump
-    state.world = J.world.create(state.level);
+    // A boss fight that got past a checkpoint phase (Machine King, The Network) carries on from that phase.
+    state.world = J.world.create(state.level, { bossPhase: state.bossPhase || 0 });
+    state.bossTimer = 0;
     state.spawnPop = 0.25;
   }
 
@@ -108,6 +120,7 @@
     if (state.complete) input = { left: false, right: false, jump: false, down: false };
     else state.time += dt;
     if (state.deathFlash > 0) state.deathFlash = Math.max(0, state.deathFlash - dt);
+    if (state.heartFlash > 0) state.heartFlash = Math.max(0, state.heartFlash - dt);
     if (state.spawnPop > 0) state.spawnPop = Math.max(0, state.spawnPop - dt);
     updateParticles(dt);
 
@@ -121,20 +134,30 @@
     var p = state.player;
     var world = state.world;
 
+    if (state.card) {
+      // The boss title card: everything waits until it's gone.
+      state.time -= dt;
+      state.card.t -= dt;
+      if (state.card.t <= 0) state.card = null;
+      return;
+    }
     if (state.ending) return updateEnding(dt);
 
-    // 1. Move obstacles (and carry the player if standing on a moving one).
-    world.update(dt, p);
-    if (world.interact(p, p.y + p.h) === "die") return die();
-
-    // 2. Move the player, colliding with blocks and with solid obstacles.
-    var prevBottom = p.y + p.h;
-    var events = J.physics.step(p, state.level, input, dt, world.solids());
-    if (events.indexOf("die") >= 0) return die();
-
-    // 3. Touching obstacles and enemies after moving.
-    if (world.interact(p, prevBottom) === "die") return die();
+    // Move obstacles, move the player, and check what they touched (see playStep in world.js).
+    var result = world.playStep(p, input, dt);
+    if (result === "die") return die();
+    if (result === "hit") {
+      state.world.shake = 0.15;
+      state.heartFlash = 1;
+    }
+    if (world.bossPhase > (state.bossPhase || 0)) state.bossPhase = world.bossPhase;
     touchObjects(p);
+    // Beating a boss ends the level: John Henry goes straight for the data center.
+    if (world.bossDefeated && !state.ending && !state.complete) {
+      if (!state.bossTimer) state.bossTimer = 1.2;
+      state.bossTimer -= dt;
+      if (state.bossTimer <= 0) startEnding();
+    }
   }
 
   // Coins, checkpoints and the goal.
@@ -170,6 +193,7 @@
   }
 
   function startEnding() {
+    state.world.scroll = null; // a scrolling screen stops, and the camera follows John Henry again
     var dc = findDataCenter();
     if (!dc) return finishLevel();
     state.ending = { phase: "walk", timer: 0, dc: dc };
@@ -179,13 +203,20 @@
     var p = state.player;
     var e = state.ending;
     var walking = e.phase === "walk";
-    var input = { left: false, right: walking, jump: false, down: false };
+    // Walk toward the data center (it's usually to the right, but in a boss arena it could be behind you).
+    var dcLeft = e.dc.x * T,
+      dcRight = (e.dc.x + 3) * T;
+    var goLeft = p.x > dcRight;
+    var input = { left: walking && goLeft, right: walking && !goLeft, jump: false, down: false };
     state.world.update(dt, p);
-    J.physics.step(p, state.level, input, dt, state.world.solids());
+    J.physics.step(p, state.world.level, input, dt, state.world.solids());
     p.dead = false; // nothing can hurt John Henry now
 
     if (e.phase === "walk") {
-      if (p.x + p.w >= e.dc.x * T - 4 || p.vx === 0) {
+      e.timer += dt;
+      if (goLeft) p.facing = -1;
+      var arrived = goLeft ? p.x <= dcRight + 4 : p.x + p.w >= dcLeft - 4;
+      if (arrived || (p.vx === 0 && e.timer > 0.2)) {
         e.phase = "smash";
         e.timer = 0.45;
         p.vx = 0;
@@ -240,6 +271,14 @@
     J.save.update(state.slot, { completed: save.completed });
   }
 
+  // Did we just beat the last level (the boss) of a world?
+  function worldCleared() {
+    var w = J.save.worldOf(state.level.name);
+    if (w < 0) return false;
+    var levels = J.save.WORLDS[w].levels;
+    return levels[levels.length - 1] === state.level.name;
+  }
+
   function hasNextLevel() {
     return state.slot !== null && state.slot !== undefined && state.campaignIndex + 1 < J.save.CAMPAIGN.length;
   }
@@ -252,7 +291,12 @@
     var lw = state.level.width * T;
     var lh = state.level.height * T;
     var x = p.x + p.w / 2 - VIEW_W / 2;
+    if (state.world && state.world.scroll) x = state.world.scroll.x; // the screen scrolls by itself
     var y = p.y + p.h / 2 - VIEW_H / 2;
+    // Some boss fights hold the camera still so you can see the whole arena (The Network's top floor).
+    var boss = state.world && state.world.boss;
+    var fixedY = boss && boss.cameraY ? boss.cameraY() : null;
+    if (fixedY !== null && !state.ending) y = fixedY;
     x = lw <= VIEW_W ? (lw - VIEW_W) / 2 : Math.max(0, Math.min(x, lw - VIEW_W));
     y = lh <= VIEW_H ? lh - VIEW_H : Math.max(0, Math.min(y, lh - VIEW_H));
     return { x: x, y: y };
@@ -289,7 +333,7 @@
       w: VIEW_W,
       h: VIEW_H,
     };
-    J.render.drawLevel(ctx, state.level, cam, 1, { grid: debug, time: state.time });
+    J.render.drawLevel(ctx, state.world.level, cam, 1, { grid: debug, time: state.time });
 
     state.level.objects.forEach(function (o, i) {
       if (o.type === "spawn" || !J.objectTypes[o.type] || J.objectTypes[o.type].obstacle) return;
@@ -304,6 +348,7 @@
 
     if (!state.player.dead) J.render.drawPlayer(ctx, state.player, cam, state.spawnPop / 0.25);
     J.render.drawParticles(ctx, state.particles, cam);
+    if (state.world.dark > 0.01) J.render.drawDarkness(ctx, state.world, state.player, cam, state.time);
     if (state.dying > 0) {
       ctx.fillStyle = "rgba(255, 0, 0, " + (0.25 * state.dying) / DEATH_PAUSE + ")";
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -335,13 +380,43 @@
     ctx.font = "16px sans-serif";
     ctx.fillText("   Time " + state.time.toFixed(1) + "s", dx, 22);
 
+    // Hearts, under the counters. Lost hearts are dark; they only come back when you respawn.
+    var hearts = state.player.dead ? 0 : state.player.hearts;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(8, 40, 22 * J.config.player.hearts + 10, 26);
+    for (var hi = 0; hi < J.config.player.hearts; hi++) {
+      var grow = hi === hearts && state.heartFlash > 0 ? 1 + state.heartFlash * 0.5 : 1;
+      J.render.drawHeart(ctx, 24 + hi * 22, 53, 8 * grow, hi < hearts);
+    }
+
+    // The boss's name and bar along the top right (health, or whatever the fight needs: see hud() in bosses.js).
+    var boss = state.world.boss;
+    if (boss && !state.complete) {
+      var info = boss.hud();
+      var bw = 340,
+        bx = VIEW_W - bw - 12;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(bx - 6, 8, bw + 12, 44);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(info.label, bx, 21);
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(bx, 32, bw, 12);
+      ctx.fillStyle = "#ff5252";
+      ctx.fillRect(bx, 32, bw * Math.max(0, Math.min(1, info.fraction)), 12);
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1;
+      for (var seg = 0; seg < info.segments; seg++) ctx.strokeRect(bx + (seg * bw) / info.segments + 0.5, 32.5, bw / info.segments - 1, 11);
+    }
+
     if (state.complete) {
       ctx.fillStyle = "rgba(0,0,0,0.55)";
       ctx.fillRect(0, VIEW_H / 2 - 70, VIEW_W, 140);
       ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
       ctx.font = "bold 36px sans-serif";
-      ctx.fillText("Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
+      ctx.fillText(worldCleared() ? J.save.WORLDS[J.save.worldOf(state.level.name)].name.split(":")[0] + " cleared!" : "Level complete!", VIEW_W / 2, VIEW_H / 2 - 30);
       ctx.font = "20px sans-serif";
       ctx.fillText(
         "Deaths " + state.deaths + "   ·   Coins " + coins + "/" + state.totalCoins + "   ·   Time " + state.time.toFixed(1) + "s",
@@ -358,6 +433,8 @@
       ctx.fillText(hint, VIEW_W / 2, VIEW_H / 2 + 42);
     }
 
+    if (state.card) drawTitleCard(state.card);
+
     if (messageTimer > 0) {
       ctx.fillStyle = "rgba(180,0,0,0.85)";
       ctx.fillRect(0, VIEW_H - 40, VIEW_W, 40);
@@ -366,6 +443,32 @@
       ctx.font = "16px sans-serif";
       ctx.fillText(message, VIEW_W / 2, VIEW_H - 20);
     }
+  }
+
+  // The boss title card: a band across the screen that slides in, with the boss's name and a line about it.
+  function drawTitleCard(card) {
+    var age = 3 - card.t;
+    var slide = Math.min(1, age * 4) * Math.min(1, card.t * 4);
+    var h = 150;
+    var y = VIEW_H / 2 - h / 2;
+    ctx.fillStyle = "rgba(10, 10, 14, " + 0.85 * slide + ")";
+    ctx.fillRect(0, y, VIEW_W, h);
+    ctx.fillStyle = "rgba(255, 23, 68, " + slide + ")";
+    ctx.fillRect(0, y, VIEW_W * slide, 4);
+    ctx.fillRect(VIEW_W * (1 - slide), y + h - 4, VIEW_W * slide, 4);
+    ctx.globalAlpha = slide;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffd54f";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText((card.world >= 0 ? "WORLD " + (card.world + 1) + " " : "") + "BOSS", VIEW_W / 2, y + 30);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 48px sans-serif";
+    ctx.fillText(card.name.toUpperCase(), VIEW_W / 2 + (1 - slide) * 80, y + 75);
+    ctx.font = "italic 18px Georgia, serif";
+    ctx.fillStyle = "#cfd8dc";
+    ctx.fillText(card.tagline, VIEW_W / 2, y + 118);
+    ctx.globalAlpha = 1;
   }
 
   // Press F3 (or the ` key) to see the hitbox and the physics numbers.
@@ -436,12 +539,34 @@
     }
   }
 
-  J.builtInLevels.forEach(function (data, i) {
-    var opt = document.createElement("option");
-    opt.value = String(i);
-    opt.textContent = data.name || "Level " + (i + 1);
-    select.appendChild(opt);
-  });
+  // The Level menu at the top: one group per world, then the extra levels.
+  (function () {
+    var groups = J.save.WORLDS.map(function (w) {
+      var g = document.createElement("optgroup");
+      g.label = w.name;
+      return g;
+    });
+    var extras = document.createElement("optgroup");
+    extras.label = "Extras and test levels";
+    var byGroup = J.save.WORLDS.map(function () {
+      return [];
+    });
+    J.builtInLevels.forEach(function (data, i) {
+      var opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = data.name || "Level " + (i + 1);
+      var w = J.save.worldOf(data.name);
+      if (w >= 0) byGroup[w][J.save.WORLDS[w].levels.indexOf(data.name)] = opt;
+      else extras.appendChild(opt);
+    });
+    groups.forEach(function (g, w) {
+      byGroup[w].forEach(function (opt) {
+        if (opt) g.appendChild(opt);
+      });
+      if (g.children.length) select.appendChild(g);
+    });
+    if (extras.children.length) select.appendChild(extras);
+  })();
 
   select.addEventListener("change", function () {
     if (select.value === "custom") return;
@@ -525,11 +650,16 @@
       menu.lastErasePick = item.index;
       menu.confirmErase = item.index;
       return;
+    } else if (item.action === "world") {
+      menu.screen = "worldlevels";
+      menu.world = item.index;
+      menu.index = 0;
     } else if (item.action === "level") {
       playBuiltIn(item.index);
     } else if (item.action === "levels" || item.action === "controls") {
+      menu.index = item.action === "levels" && menu.screen === "worldlevels" ? Math.max(0, menu.world) : 0;
+      if (menu.world < 0 && item.action === "levels" && menu.screen === "worldlevels") menu.index = J.save.WORLDS.length;
       menu.screen = item.action;
-      menu.index = 0;
     } else if (item.action === "editor") {
       window.location.href = "editor.html";
     } else if (item.action === "back") {
@@ -587,6 +717,7 @@
     else if (e.code === "ArrowUp" || e.code === "KeyW") menu.index = (menu.index - 1 + items.length) % items.length;
     else if (e.code === "Enter" || e.code === "Space" || e.code === "KeyZ") choose(items[menu.index]);
     else if (e.code === "Escape" && menu.screen === "erase") choose({ action: "files" });
+    else if (e.code === "Escape" && menu.screen === "worldlevels") choose({ action: "levels" });
     else if (e.code === "Escape" && menu.screen !== "main") choose({ action: "back" });
     else return;
     e.preventDefault();
@@ -624,6 +755,10 @@
       return;
     }
     if (e.code === "Escape") return openMenu("main");
+    if (state && state.card && (e.code === "Enter" || e.code === "Space")) {
+      state.card.t = Math.min(state.card.t, 0.25); // skip the title card
+      return;
+    }
     if ((e.code === "Enter" || e.code === "NumpadEnter") && state && state.complete && state.slot !== null && state.slot !== undefined) {
       if (hasNextLevel()) playCampaign(state.slot, state.campaignIndex + 1);
       else openMenu("main");
@@ -663,6 +798,13 @@
   } else {
     showMessage("No levels found. Check that the levels/ scripts are listed in index.html.");
   }
+
+  // For testing and screenshots: lets a script look at (and move) the current game.
+  J.game = {
+    state: function () {
+      return state;
+    },
+  };
 
   canvas.focus();
   requestAnimationFrame(frame);

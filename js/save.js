@@ -12,13 +12,50 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   var KEY = "jumper.saveFiles";
   var SLOTS = 3;
 
-  // The main game, in order. "Play" goes through these by name.
-  var CAMPAIGN = ["Level 1: The Rail Yard", "Hazard course"];
+  // The main game: five worlds, each with three levels and a boss, in order.
+  // "Play" goes through them by level name, so each name here must match a level in levels/.
+  var WORLDS = [
+    {
+      name: "World 1: The Desert Line",
+      levels: ["1-1: The Rail Yard", "1-2: Dust Devil Flats", "1-3: Water Tower Junction", "1-4: Boss - The Tech CEO"],
+    },
+    {
+      name: "World 2: The Canyon Line",
+      levels: ["2-1: Down the Line", "2-2: The Noon Freight", "2-3: The Midnight Express", "2-4: Boss - The Machine"],
+    },
+    {
+      name: "World 3: The Jungle",
+      levels: ["3-1: Overgrown Line", "3-2: Timber Road", "3-3: Rusted Temple", "3-4: Boss - The Clear-Cutter"],
+    },
+    {
+      name: "World 4: The Factory",
+      levels: ["4-1: Smelter Floor", "4-2: Assembly Line", "4-3: Furnace Core", "4-4: Boss - The Machine King"],
+    },
+    {
+      name: "World 5: Machine Paradise",
+      levels: ["5-1: Chrome Gardens", "5-2: The Server Spires", "5-3: Paradise Gate", "5-4: Boss - The Network"],
+    },
+  ];
+  var CAMPAIGN = [];
+  WORLDS.forEach(function (w) {
+    CAMPAIGN = CAMPAIGN.concat(w.levels);
+  });
+
+  // Levels that were renamed: old saves that finished them still count them as finished.
+  var RENAMED = { "Level 1: The Rail Yard": "1-1: The Rail Yard", "3-2: The Canopy Climb": "3-2: Timber Road" };
 
   function readAll() {
     try {
       var data = JSON.parse(localStorage.getItem(KEY));
-      if (Array.isArray(data) && data.length === SLOTS) return data;
+      if (Array.isArray(data) && data.length === SLOTS) {
+        data.forEach(function (save) {
+          if (!save) return;
+          save.completed = save.completed.map(function (name) {
+            return RENAMED[name] || name;
+          });
+        });
+        return data;
+      }
     } catch (err) {
       // no saves yet, or storage is blocked
     }
@@ -68,18 +105,26 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return -1;
   }
 
-  // Short text for the file select menu, e.g. "File 1 - Level 2 - 14 deaths".
+  // Which world (0 to 4) a level of the main game is in, or -1 if it isn't in the main game.
+  function worldOf(name) {
+    for (var w = 0; w < WORLDS.length; w++) if (WORLDS[w].levels.indexOf(name) >= 0) return w;
+    return -1;
+  }
+
+  // Short text for the file select menu, e.g. "File 1 - World 2-3 - 14 deaths".
   function describe(i) {
     var save = get(i);
     if (!save) return "File " + (i + 1) + "  -  New game";
     var next = nextLevel(save);
-    var where = next < 0 ? "All levels done!" : "Level " + (next + 1) + " of " + CAMPAIGN.length;
+    var where = next < 0 ? "All worlds done!" : "World " + CAMPAIGN[next].split(":")[0];
     return "File " + (i + 1) + "  -  " + where + "  -  " + save.deaths + (save.deaths === 1 ? " death" : " deaths");
   }
 
   Jumper.save = {
     SLOTS: SLOTS,
+    WORLDS: WORLDS,
     CAMPAIGN: CAMPAIGN,
+    worldOf: worldOf,
     get: get,
     create: create,
     update: update,
