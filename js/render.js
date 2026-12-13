@@ -3496,8 +3496,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     }
 
     // ---- Sledgehammer ----
-    // Drawn pointing straight up from a pivot, then turned: resting on his back it leans back over
-    // his shoulder; swinging, it winds up behind him and slams down in front.
+    // Drawn pointing straight up from a pivot, then turned: resting, it is slung diagonally across
+    // his back; swinging, it winds up behind him and slams down in front.
     function hammer(px, py, angle) {
       ctx.save();
       ctx.translate(px, py);
@@ -3522,7 +3522,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         swingAngle = -1.2 + d * d * (1.2 + Math.PI * 0.62);
       }
     }
-    if (!swinging) hammer(6, 22 + bob, -0.5); // on his back, behind everything else
+    // Slung across his back: the head sits behind his shoulder and the handle crosses down to the
+    // far hip, behind the body. A strap across his chest (drawn further down) holds it there.
+    if (!swinging) hammer(18, 25 + bob, -0.67);
 
     // ---- Legs and boots ----
     ctx.fillStyle = C.denim;
@@ -3539,6 +3541,16 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(7, 14 + bob, 10, 8);
     ctx.fillRect(7, 11 + bob, 2, 3); // straps
     ctx.fillRect(15, 11 + bob, 2, 3);
+
+    if (!swinging) {
+      // the strap of the sling, running the same way as the hammer behind him
+      ctx.save();
+      ctx.translate(17, 22 + bob);
+      ctx.rotate(-0.67);
+      ctx.fillStyle = C.boots;
+      ctx.fillRect(-1, -14, 2, 14);
+      ctx.restore();
+    }
 
     // ---- Head: cap, face, one human eye and one robot eye ----
     ctx.fillStyle = C.skin;
