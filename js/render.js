@@ -2780,6 +2780,14 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (e.look === "king" && e.phase === 1 && st !== "broken") st = "idle";
     if (e.look === "cutter" && e.state === "empty") st = "dizzy";
     drawBoss(ctx, x, y, e.w, e.h, e.facing, e.look, st, flash, time);
+    if (e.look === "king" && e.windup && Math.floor(time * 8) % 2) {
+      // about to fire a missile out of his body: a blinking "!" where it will come out
+      ctx.fillStyle = "#ff1744";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", e.facing > 0 ? x + e.w + 12 : x - 12, y + e.h / 2);
+    }
     if (e.look === "ceo" && e.state === "shield") {
       // His bubble shield. The ring around it runs down like a clock, and the bubble flickers
       // in its last half second, so you can see exactly when he can be stomped again.

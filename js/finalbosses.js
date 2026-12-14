@@ -32,13 +32,16 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   var FINAL_NUMBERS = {
     brain: {
       arenaHalfWidth: 16, // the arena reaches this many tiles left and right of The Brain's start
-      spiralEvery: 0.3, spiralStep: 0.4, spiralSpeed: 110, // phase 1: the spiral of orbs
-      aimedEvery: 3.4, aimedSpeed: 220, aimedSpread: 0.28, // phase 1: bursts of 3 bolts at you
+      spiralEvery: 0.26, spiralStep: 0.4, spiralSpeed: 115, spiralArms: 3, // phase 1: the spiral of orbs
+      aimedEvery: 2.2, aimedSpeed: 230, aimedSpread: 0.22, aimedCount: 5, // phase 1: bursts of bolts at you
+      p1MissileEvery: 4.5, // phase 1: a homing missile now and then
       hp: 3, hurtTime: 1.6,
-      missileEvery: 2.4, missileWarn: 0.7, missileSpeed: 320, // phase 2
-      crossEvery: 2.6, crossSpeed: 170, crossHeights: [2.4, 4.6, 3.4], // phase 2: drones crossing (tiles above the floor)
+      missileEvery: 1.5, missileWarn: 0.7, missileSpeed: 320, // phase 2
+      missileTurn: 1.6, missileHoming: 1.4, // how hard missiles turn toward you, and for how long (both phases)
+      crossEvery: 1.6, crossSpeed: 180, crossHeights: [2.4, 4.6, 3.4, 1.2], // phase 2: drones crossing (tiles above the floor)
+      ringEvery: 3.2, ringCount: 10, ringSpeed: 120, // phase 2: rings of orbs (with a gap to slip through)
       blastDelay: 1.8, blastSpeed: 205, // phase 3: the wall of fire
-      debrisEvery: 0.95, debrisWarn: 0.6,
+      debrisEvery: 0.6, debrisWarn: 0.6,
     },
     satain: {
       need: 9, // Humanity to collect. Every third of the way he steps up
@@ -126,21 +129,27 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           if (this.spiralTimer <= 0) {
             this.spiralTimer = c.spiralEvery;
             this.spiralAngle += c.spiralStep;
-            for (var arm = 0; arm < 2; arm++) {
-              var a = this.spiralAngle + arm * Math.PI;
+            for (var arm = 0; arm < c.spiralArms; arm++) {
+              var a = this.spiralAngle + (arm * Math.PI * 2) / c.spiralArms;
               shoot(world, { x: this.x + this.w / 2 - 6, y: this.y + this.h / 2 - 6, vx: Math.cos(a) * c.spiralSpeed, vy: Math.sin(a) * c.spiralSpeed, look: "orb", passThrough: true, life: 5.5 });
             }
           }
-          // Bursts of three bolts aimed at you. It glows first.
+          // Bursts of bolts aimed at you, and now and then a homing missile. It glows first.
           this.aimedTimer -= dt;
-          K.glowFor(this, this.aimedTimer);
+          this.missileTimer -= dt;
+          K.glowFor(this, Math.min(this.aimedTimer, this.missileTimer));
           if (this.aimedTimer <= 0 && p) {
             this.aimedTimer = c.aimedEvery;
-            this.fireAt(world, p, 3, c.aimedSpread, c.aimedSpeed, { look: "bolt", life: 4 });
+            this.fireAt(world, p, c.aimedCount, c.aimedSpread, c.aimedSpeed, { look: "bolt", life: 4 });
+          }
+          if (this.missileTimer <= 0 && p) {
+            this.missileTimer = c.p1MissileEvery;
+            this.fireMissile(world, p);
           }
           var sw = switchesOf(world);
           if (sw.length && sw.every(function (s) { return s.state === "on"; })) {
             this.phase = 2;
+            this.missileTimer = 2;
             this.tubeBroken = true;
             this.hurtTimer = 1.5;
             world.shake = 0.8;
@@ -158,10 +167,22 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         this.y += (want.y - this.y) * k;
         if (p) this.facing = dirFrom(this, p);
         this.missileTimer -= dt;
-        K.glowFor(this, this.missileTimer);
+        this.ringTimer = (this.ringTimer === undefined ? 2.5 : this.ringTimer) - dt;
+        K.glowFor(this, Math.min(this.missileTimer, this.ringTimer));
         if (this.missileTimer <= 0 && p) {
           this.missileTimer = c.missileEvery;
-          this.fireAt(world, p, 1, 0, c.missileSpeed, { look: "missile", w: 26, h: 12, delay: c.missileWarn, life: 4 });
+          this.fireMissile(world, p);
+        }
+        // Rings of orbs, with a gap to slip through.
+        if (this.ringTimer <= 0) {
+          this.ringTimer = c.ringEvery;
+          this.rings = (this.rings || 0) + 1;
+          var gap = (this.rings * 3) % c.ringCount;
+          for (var ri = 0; ri < c.ringCount; ri++) {
+            if (ri === gap || ri === (gap + 1) % c.ringCount) continue;
+            var ra = (ri / c.ringCount) * Math.PI * 2 + this.rings * 0.3;
+            shoot(world, { x: this.x + this.w / 2 - 6, y: this.y + this.h / 2 - 6, vx: Math.cos(ra) * c.ringSpeed, vy: Math.sin(ra) * c.ringSpeed, look: "orb", passThrough: true, life: 6 });
+          }
         }
         this.crossTimer -= dt;
         if (this.crossTimer <= 0) {
@@ -170,6 +191,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           var up = c.crossHeights[this.crosses++ % c.crossHeights.length] * T();
           world.make("drone", fromRight ? this.right - 26 : this.left + 2, this.floorY - up, { vx: (fromRight ? -1 : 1) * c.crossSpeed, cross: { left: this.left, right: this.right } });
         }
+      },
+      // A missile that blinks first, then flies at you, turning after you for a moment.
+      fireMissile: function (world, p) {
+        var c = FINAL_NUMBERS.brain;
+        this.fireAt(world, p, 1, 0, c.missileSpeed, { look: "missile", w: 26, h: 12, delay: c.missileWarn, life: 4, speed: c.missileSpeed, homing: c.missileTurn, homingTime: c.missileHoming });
       },
       // Fire `count` shots at the player, fanned out by `spread` radians.
       fireAt: function (world, p, count, spread, speed, props) {

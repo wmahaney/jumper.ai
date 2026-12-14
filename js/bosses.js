@@ -49,11 +49,13 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       sawFirst: 2, sawEvery: 1.25, sawWarn: 0.7, sawSpeed: 360,
       sawVolleys: [[2], [34, 196], [100], [2, 196], [34], [100, 196], [2], [34, 100]],
       buzzFirst: 3, buzzEvery: 3.2, maxBuzz: 4, buzzSpeed: 180 },
-    // World 4. Phase 1: wreck enough of his minions while dodging missiles.
-    // Phase 2: he runs and hops around; stomp him 3 times. Die and the fight starts again from phase 1.
-    // missileHeights: how far above the floor each missile flies, in order (22 = jump it, 58 = stay down,
-    // 118 and 214 sweep the platforms, 150 catches you mid-jump).
-    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, missileEvery: 1.7, missileWarn: 0.8, missileSpeed: 520, missileHeights: [22, 58, 118, 22, 150, 58, 214, 22, 118, 58], droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4 },
+    // World 4. Phase 1: he rolls back and forth along the bottom of the arena while you wreck enough
+    // of his minions; touching him then just shoves you away. Phase 2: he runs and hops around; stomp him 3 times.
+    // Die and the fight starts again from phase 1.
+    // He fires missiles out of his own body, at whoever is in front of him. Before each one he stops,
+    // glows and a "!" blinks where it will come out. missileHeights: how far above the floor each missile
+    // flies, in order (22 = jump it, 46 = stay down).
+    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, walkSpeed: 120, missileEvery: 1.7, missileWarn: 0.8, missileSpeed: 520, missileHeights: [22, 46, 46, 22, 46, 22, 22, 46], droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4, phase2MissileWarn: 0.45 },
     // World 5. Phase 1: climb the tower past tentacles and drones. Phase 2: step on all 4 switches.
     // Phase 3: everything at once plus rings of energy orbs; stomp its core 3 times.
     // Phase 1 also has homing missiles and bursts of bullets. Each comes out of the tower wall near you,
@@ -689,26 +691,40 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
             world.make("drone", this.x + this.w / 2 - 12, this.y - 30, { vx: -60, vy: -120 });
           }
         }
-        // Missiles from the right wall at different heights, each with a blinking warning first.
+        // Missiles out of his own body, toward whoever is in front of him.
+        var p = world.player;
         this.missileTimer -= dt;
         if (this.missileTimer <= 0) {
           this.missileTimer = this.phase === 1 ? c.missileEvery : c.phase2MissileEvery;
           var up = c.missileHeights[this.missiles++ % c.missileHeights.length];
+          var d = p ? dirFrom(this, p) : this.facing;
+          if (this.phase === 1) this.facing = d;
+          var floor = this.phase === 1 ? this.floorY : this.y + this.h; // (in phase 2 he may be mid-hop)
           shoot(world, {
-            x: this.right - 34,
-            y: this.floorY - up,
+            x: d > 0 ? this.x + this.w : this.x - 30,
+            y: floor - up - 12,
             w: 30,
             h: 12,
-            vx: -c.missileSpeed,
+            vx: d * c.missileSpeed,
             look: "missile",
-            delay: c.missileWarn,
+            delay: this.phase === 1 ? 0 : c.phase2MissileWarn,
             life: 4,
           });
         }
         if (this.phase === 1) {
-          // Sits on his throne while his minions drop in from above.
-          var p = world.player;
-          if (p) this.facing = dirFrom(this, p);
+          // Rolls back and forth along the bottom of the arena while his minions drop in from above.
+          // Before each missile he stops and winds up (he glows, and the "!" shows where it comes out).
+          if (this.missileTimer < c.missileWarn) {
+            if (p) this.facing = dirFrom(this, p);
+            this.windup = true;
+          } else {
+            this.windup = false;
+            this.walkDir = this.walkDir || -1;
+            this.x += this.walkDir * c.walkSpeed * dt;
+            if (this.x <= this.left + T()) (this.x = this.left + T()), (this.walkDir = 1);
+            if (this.x + this.w >= this.right - T()) (this.x = this.right - T() - this.w), (this.walkDir = -1);
+            this.facing = this.walkDir;
+          }
           this.minionTimer -= dt;
           if (this.minionTimer <= 0) {
             this.minionTimer = c.minionEvery;
@@ -725,6 +741,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
             }
           }
           if (world.kills >= c.killsNeeded) {
+            this.windup = false;
             this.phase = 2;
             world.shake = 0.5;
             this.hurtTimer = 1;

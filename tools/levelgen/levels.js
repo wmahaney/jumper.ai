@@ -533,7 +533,7 @@ function climb(l, row, steps) {
   // The Machine King: wreck 10 minions while dodging missiles and drones,
   // then stomp him 3 times while he runs around. Die and it's back to phase 1.
   const l = arenaLevel("4-4: Boss - The Machine King", "factory", "w4-4-boss-machine-king",
-    "The Machine King: his minions drop in while missiles fly from the right at every height and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
+    "The Machine King: he rolls along the bottom of the arena firing missiles out of his body while his minions drop in and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
   l.row(35, 12, "-----").row(47, 12, "-----").row(41, 9, "-----");
   l.o("boss", 56, 13);
   L.push(l);

@@ -222,16 +222,35 @@ test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats 
   assert.equal(world.bossDefeated, true);
 });
 
-test("Machine King: missiles fly right to left; enough minion kills starts phase 2; 3 stomps beat him", () => {
+test("Machine King: rolls along the floor firing missiles out of himself; enough minion kills starts phase 2; 3 stomps beat him", () => {
   const world = bossWorld("4-4");
   const boss = world.boss;
   assert.equal(boss.look, "king");
   assert.equal(boss.phase, 1);
-  run(world, bystander(world), 4);
-  const missile = world.entities.concat(world.pending).find((e) => e.look === "missile");
-  assert.ok(missile && missile.vx < -400, "fast missiles moving left");
+  const startX = boss.x;
+  // John Henry on the left side of the arena floor (kept safe so nothing ends the test early).
+  const lefty = () => {
+    const p = J.physics.createPlayer(boss.left + 2 * T, 0);
+    p.y = boss.floorY - p.h;
+    return p;
+  };
+  let missile = null,
+    fromBody = false,
+    stopped = false;
+  run(world, lefty(), 4, () => {
+    if (!missile) {
+      missile = world.entities.concat(world.pending).find((e) => e.look === "missile");
+      if (missile) fromBody = Math.abs(missile.x + missile.w - boss.x) < 4;
+    }
+    if (boss.windup) stopped = true;
+    return false;
+  });
+  assert.notEqual(boss.x, startX, "he moves around the bottom of the arena");
+  assert.ok(stopped, "he stops and winds up before he fires");
+  assert.ok(missile && missile.vx < -400, "fast missiles at John Henry");
+  assert.ok(fromBody, "the missile comes out of his body");
   assert.equal(J.world.BOSS_NUMBERS.king.killsNeeded, 10);
-  assert.ok(new Set(J.world.BOSS_NUMBERS.king.missileHeights).size >= 4, "missiles come at several heights");
+  assert.ok(new Set(J.world.BOSS_NUMBERS.king.missileHeights).size >= 2, "missiles come at a low and a high height");
   run(world, bystander(world), 8);
   assert.ok(world.entities.some((e) => e.type === "drone"), "drones join the fight");
   assert.ok(!boss.canBeStomped(onTopOf(boss), world), "can't be stomped in phase 1");
