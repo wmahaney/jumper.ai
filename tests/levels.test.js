@@ -128,11 +128,38 @@ test("CEO boss: stomp him, he shields, throws you back and fires drones; 3 stomp
   const before = world.entities.filter((e) => e.type === "drone").length;
   run(world, bystander(world), 1.5);
   assert.ok(world.entities.filter((e) => e.type === "drone").length >= before + 2, "fires a burst of drones");
-  run(world, bystander(world), 3);
+  run(world, bystander(world), 1.4);
+  assert.equal(boss.state, "shield", "the bubble shield is still up just before 3 seconds");
+  run(world, bystander(world), 0.2);
+  assert.equal(boss.state, "idle", "the bubble shield lasts about 3 seconds");
   boss.onStomp(world, p);
   boss.state = "idle";
   boss.onStomp(world, p);
   assert.equal(world.bossDefeated, true);
+});
+
+test("A drone that flies up into John Henry's feet gets stomped instead of hurting him", () => {
+  const world = bossWorld("1-4");
+  run(world, bystander(world), 6);
+  const drone = world.entities.find((e) => e.type === "drone" && e.state === "alive");
+  // John Henry standing still (not falling), with his feet just inside the top of the drone.
+  const p = J.physics.createPlayer(0, 0);
+  p.x = drone.x + drone.w / 2 - p.w / 2;
+  p.y = drone.y - p.h + 4;
+  p.vy = 0;
+  const r = world.interact(p, p.y + p.h);
+  assert.equal(r, "stomp");
+  assert.equal(drone.state, "popped");
+  assert.ok(p.vy < 0, "he bounces off it");
+  // But flying into one from the side still hurts.
+  const other = world.make("drone", 0, 0);
+  world.update(0, bystander(world)); // (new things join the level on the next update)
+  other.x = 20 * T;
+  other.y = 5 * T;
+  const q = J.physics.createPlayer(0, 0);
+  q.x = other.x - q.w + 6;
+  q.y = other.y - 8;
+  assert.equal(world.interact(q, q.y + q.h), "die");
 });
 
 test("CEO boss: drones can be bounced on, and sweeper minions walk out", () => {
@@ -195,16 +222,35 @@ test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats 
   assert.equal(world.bossDefeated, true);
 });
 
-test("Machine King: missiles fly right to left; enough minion kills starts phase 2; 3 stomps beat him", () => {
+test("Machine King: rolls along the floor firing missiles out of himself; enough minion kills starts phase 2; 3 stomps beat him", () => {
   const world = bossWorld("4-4");
   const boss = world.boss;
   assert.equal(boss.look, "king");
   assert.equal(boss.phase, 1);
-  run(world, bystander(world), 4);
-  const missile = world.entities.concat(world.pending).find((e) => e.look === "missile");
-  assert.ok(missile && missile.vx < -400, "fast missiles moving left");
+  const startX = boss.x;
+  // John Henry on the left side of the arena floor (kept safe so nothing ends the test early).
+  const lefty = () => {
+    const p = J.physics.createPlayer(boss.left + 2 * T, 0);
+    p.y = boss.floorY - p.h;
+    return p;
+  };
+  let missile = null,
+    fromBody = false,
+    stopped = false;
+  run(world, lefty(), 4, () => {
+    if (!missile) {
+      missile = world.entities.concat(world.pending).find((e) => e.look === "missile");
+      if (missile) fromBody = Math.abs(missile.x + missile.w - boss.x) < 4;
+    }
+    if (boss.windup) stopped = true;
+    return false;
+  });
+  assert.notEqual(boss.x, startX, "he moves around the bottom of the arena");
+  assert.ok(stopped, "he stops and winds up before he fires");
+  assert.ok(missile && missile.vx < -400, "fast missiles at John Henry");
+  assert.ok(fromBody, "the missile comes out of his body");
   assert.equal(J.world.BOSS_NUMBERS.king.killsNeeded, 10);
-  assert.ok(new Set(J.world.BOSS_NUMBERS.king.missileHeights).size >= 4, "missiles come at several heights");
+  assert.ok(new Set(J.world.BOSS_NUMBERS.king.missileHeights).size >= 2, "missiles come at a low and a high height");
   run(world, bystander(world), 8);
   assert.ok(world.entities.some((e) => e.type === "drone"), "drones join the fight");
   assert.ok(!boss.canBeStomped(onTopOf(boss), world), "can't be stomped in phase 1");

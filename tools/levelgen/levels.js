@@ -121,8 +121,8 @@ function climb(l, row, steps) {
   // The Tech CEO stands on a pedestal too tall to jump onto from the floor: ride the moving platform
   // (or bounce off one of his drones) to land on him. The wall behind him means you can't get stuck there.
   const l = arenaLevel("1-4: Boss - The Tech CEO", "desert", "w1-4-boss-tech-ceo",
-    "The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him shield, throw you back and fire more drones. 3 hits.");
-  l.coins(8, 8, 4).enemy(14, 9);
+    "The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him put up a 3-second bubble shield, throw you back and fire more drones. 3 hits.");
+  l.coins(8, 8, 4); // no enemies on the way in
   l.box(49, 12, 51, 14, "B"); // pedestal
   l.box(52, 0, 61, 14, "B"); // solid wall behind him
   l.o("boss", 49, 10);
@@ -309,7 +309,6 @@ function climb(l, row, steps) {
   l.ground(0, 159, 13);
   [[30, 33], [45, 49], [60, 62], [75, 79], [92, 95], [108, 112], [124, 127]].forEach(([a, b]) => l.clear(a, 13, b, 16));
   l.o("spawn", 3, 12);
-  l.row(52, 9, "----").row(84, 9, "----").row(116, 9, "----"); // places to hop up out of the way
   l.o("boss", 20, 11);
   l.o("mainframe", 145, 6);
   L.push(l);
@@ -534,8 +533,7 @@ function climb(l, row, steps) {
   // The Machine King: wreck 10 minions while dodging missiles and drones,
   // then stomp him 3 times while he runs around. Die and it's back to phase 1.
   const l = arenaLevel("4-4: Boss - The Machine King", "factory", "w4-4-boss-machine-king",
-    "The Machine King: his minions drop in while missiles fly from the right at every height and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
-  l.o("firebar", 16, 7).serv(22, 9);
+    "The Machine King: he rolls along the bottom of the arena firing missiles out of his body while his minions drop in and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
   l.row(35, 12, "-----").row(47, 12, "-----").row(41, 9, "-----");
   l.o("boss", 56, 13);
   L.push(l);
@@ -645,7 +643,7 @@ function climb(l, row, steps) {
   // (phase 2), then stomp its core 3 times through rings of orbs (phase 3).
   const H = 64;
   const l = new Lvl("5-4: Boss - The Network", 32, H, "machinecore", "w5-4-boss-the-network",
-    "The Network: climb its tower while tentacles sweep all the way across and drones chase you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.");
+    "The Network: climb its tower while tentacles sweep all the way across, drones chase you, homing missiles hunt you and bursts of bullets fly at you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.");
   l.box(0, 0, 0, H - 1).box(31, 0, 31, H - 1);
   l.ground(0, 31, H - 2);
   l.o("spawn", 3, H - 3);

@@ -76,6 +76,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   //   rolls       it lands and rolls along the floor (logs, shockwaves)
   //   passThrough it flies through blocks (energy orbs)
   //   delay       seconds of blinking warning before it starts moving (missiles)
+//   homing      turns toward John Henry (radians a second) for homingTime seconds (needs angle and speed)
   function Shot() {
     this.type = "shot";
     this.temporary = true;
@@ -102,6 +103,19 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     var level = world.level;
     this.life -= dt;
     this.spin += dt * 8;
+    // Homing (The Network's missiles): for homingTime seconds it turns toward John Henry,
+    // at most `homing` radians a second, so you can outrun its turns. Then it flies straight.
+    if (this.homing && this.homingTime > 0) {
+      this.homingTime -= dt;
+      var tgt = playerCenter(world);
+      if (tgt) {
+        var want = Math.atan2(tgt.y - (this.y + this.h / 2), tgt.x - (this.x + this.w / 2));
+        var diff = Math.atan2(Math.sin(want - this.angle), Math.cos(want - this.angle));
+        this.angle += Math.max(-this.homing * dt, Math.min(this.homing * dt, diff));
+        this.vx = Math.cos(this.angle) * this.speed;
+        this.vy = Math.sin(this.angle) * this.speed;
+      }
+    }
     if (this.life <= 0) this.state = "gone";
     if (this.rolls) {
       this.vy = Math.min(this.vy + this.gravity * dt, 900);

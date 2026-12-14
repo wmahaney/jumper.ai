@@ -2780,15 +2780,42 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (e.look === "king" && e.phase === 1 && st !== "broken") st = "idle";
     if (e.look === "cutter" && e.state === "empty") st = "dizzy";
     drawBoss(ctx, x, y, e.w, e.h, e.facing, e.look, st, flash, time);
+    if (e.look === "king" && e.windup && Math.floor(time * 8) % 2) {
+      // about to fire a missile out of his body: a blinking "!" where it will come out
+      ctx.fillStyle = "#ff1744";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", e.facing > 0 ? x + e.w + 12 : x - 12, y + e.h / 2);
+    }
     if (e.look === "ceo" && e.state === "shield") {
+      // His bubble shield. The ring around it runs down like a clock, and the bubble flickers
+      // in its last half second, so you can see exactly when he can be stomped again.
       var b = e.shieldBox();
-      ctx.strokeStyle = "rgba(0, 176, 255, " + (0.5 + 0.4 * Math.sin(time * 12)) + ")";
-      ctx.lineWidth = 3;
+      var bcx = b.x - view.x + b.w / 2,
+        bcy = b.y - view.y + b.h / 2;
+      var left = Math.max(0, e.timer / Jumper.world.BOSS_NUMBERS.ceo.shieldTime);
+      var fading = e.timer < 0.5 && Math.floor(time * 16) % 2;
+      if (!fading) {
+        ctx.fillStyle = "rgba(0, 176, 255, 0.22)";
+        ctx.beginPath();
+        ctx.ellipse(bcx, bcy, b.w / 2, b.h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(128, 216, 255, " + (0.6 + 0.3 * Math.sin(time * 12)) + ")";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        // a shine on the bubble
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+        ctx.beginPath();
+        ctx.ellipse(bcx, bcy, b.w / 2 - 7, b.h / 2 - 7, 0, Math.PI * 1.1, Math.PI * 1.45);
+        ctx.stroke();
+      }
+      // the countdown ring
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(b.x - view.x + b.w / 2, b.y - view.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(bcx, bcy, b.w / 2 + 6, b.h / 2 + 6, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "rgba(0, 176, 255, 0.15)";
-      ctx.fill();
       ctx.lineWidth = 1;
     }
     if (e.look === "cutter") {
