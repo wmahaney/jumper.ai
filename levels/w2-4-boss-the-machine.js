@@ -1,5 +1,5 @@
 // 2-4: Boss - The Machine
-// The Machine: an endurance race. The screen scrolls by itself; The Machine lays track over the gaps ahead and drops spikes, steam vents and hot rivets behind it. Survive until it breaks down.
+// The Machine: an endurance race. The screen scrolls by itself; The Machine lays track over the gaps ahead and drops spikes, steam vents and hot rivets behind it, while scrap metal flies off it and drill drones dive at you. Survive until it breaks down.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).

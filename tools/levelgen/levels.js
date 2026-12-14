@@ -305,7 +305,7 @@ function climb(l, row, steps) {
   // The Machine: the screen scrolls on its own. It fills every gap in the track ahead of it,
   // and drops traps behind it. Keep up and survive until it breaks down at its mainframe.
   const l = new Lvl("2-4: Boss - The Machine", 160, 17, "canyon", "w2-4-boss-the-machine",
-    "The Machine: an endurance race. The screen scrolls by itself; The Machine lays track over the gaps ahead and drops spikes, steam vents and hot rivets behind it. Survive until it breaks down.");
+    "The Machine: an endurance race. The screen scrolls by itself; The Machine lays track over the gaps ahead and drops spikes, steam vents and hot rivets behind it, while scrap metal flies off it and drill drones dive at you. Survive until it breaks down.");
   l.ground(0, 159, 13);
   [[30, 33], [45, 49], [60, 62], [75, 79], [92, 95], [108, 112], [124, 127]].forEach(([a, b]) => l.clear(a, 13, b, 16));
   l.o("spawn", 3, 12);
@@ -412,7 +412,7 @@ function climb(l, row, steps) {
   // The Clear-Cutter drives round the edge of the arena. Stay on the platforms when it sweeps the floor,
   // and mind the buzz bits patrolling between them.
   const l = arenaLevel("3-4: Boss - The Clear-Cutter", "junglecleared", "w3-4-boss-clear-cutter",
-    "The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol, loose saw blades fly across the arena and it pops out more buzz drones. It can't be hurt until its fuel runs out (40 seconds); then stomp it.");
+    "The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol, volleys of saw blades fly across the arena (a buzzsaw bullet hell) and it keeps popping out more buzz drones. It can't be hurt until its fuel runs out (60 seconds); then stomp it.");
   l.o("crusher", 10, 5).enemy(18, 9).serv(22, 9);
   l.row(37, 12, "-----").row(52, 12, "-----").row(44, 9, "------");
   l.o("buzzbit", 37, 7, { toX: 41, toY: 7 }).o("buzzbit", 56, 7, { toX: 52, toY: 7 });
