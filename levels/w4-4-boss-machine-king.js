@@ -35,8 +35,6 @@ Jumper.registerLevel({
     {"type":"spawn","x":2,"y":9},
     {"type":"checkpoint","x":27,"y":9},
     {"type":"mainframe","x":31,"y":8},
-    {"type":"firebar","x":16,"y":7},
-    {"type":"servitor","x":22,"y":9},
     {"type":"boss","x":56,"y":13}
   ]
 });

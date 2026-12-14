@@ -122,7 +122,7 @@ function climb(l, row, steps) {
   // (or bounce off one of his drones) to land on him. The wall behind him means you can't get stuck there.
   const l = arenaLevel("1-4: Boss - The Tech CEO", "desert", "w1-4-boss-tech-ceo",
     "The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him put up a 3-second bubble shield, throw you back and fire more drones. 3 hits.");
-  l.coins(8, 8, 4).enemy(14, 9);
+  l.coins(8, 8, 4); // no enemies on the way in
   l.box(49, 12, 51, 14, "B"); // pedestal
   l.box(52, 0, 61, 14, "B"); // solid wall behind him
   l.o("boss", 49, 10);
@@ -534,7 +534,6 @@ function climb(l, row, steps) {
   // then stomp him 3 times while he runs around. Die and it's back to phase 1.
   const l = arenaLevel("4-4: Boss - The Machine King", "factory", "w4-4-boss-machine-king",
     "The Machine King: his minions drop in while missiles fly from the right at every height and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
-  l.o("firebar", 16, 7).serv(22, 9);
   l.row(35, 12, "-----").row(47, 12, "-----").row(41, 9, "-----");
   l.o("boss", 56, 13);
   L.push(l);
@@ -644,7 +643,7 @@ function climb(l, row, steps) {
   // (phase 2), then stomp its core 3 times through rings of orbs (phase 3).
   const H = 64;
   const l = new Lvl("5-4: Boss - The Network", 32, H, "machinecore", "w5-4-boss-the-network",
-    "The Network: climb its tower while tentacles sweep all the way across and drones chase you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.");
+    "The Network: climb its tower while tentacles sweep all the way across, drones chase you, homing missiles hunt you and bursts of bullets fly at you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.");
   l.box(0, 0, 0, H - 1).box(31, 0, 31, H - 1);
   l.ground(0, 31, H - 2);
   l.o("spawn", 3, H - 3);

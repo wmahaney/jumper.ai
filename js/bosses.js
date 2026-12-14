@@ -56,7 +56,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, missileEvery: 1.7, missileWarn: 0.8, missileSpeed: 520, missileHeights: [22, 58, 118, 22, 150, 58, 214, 22, 118, 58], droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4 },
     // World 5. Phase 1: climb the tower past tentacles and drones. Phase 2: step on all 4 switches.
     // Phase 3: everything at once plus rings of energy orbs; stomp its core 3 times.
-    network: { hp: 3, tentacleEvery: [2.6, 3.2, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, droneEvery: [5, 4.2, 3.8], maxDrones: 3, ringEvery: 2.2, ringWarn: 0.8, orbDelay: 0.35, ringCount: 10, ringSpeed: 105, hurtTime: 1.5 },
+    // Phase 1 also has homing missiles and bursts of bullets. Each comes out of the tower wall near you,
+    // after a blinking "!" warning: missiles from one wall, bullets from the other, swapping each time.
+    network: { missileEvery: 3.4, missileWarn: 0.7, missileSpeed: 210, missileTurn: 2.2, missileHoming: 2.5,
+      bulletEvery: 2.2, bulletWarn: 0.6, bulletSpeed: 230, bulletCount: 3, bulletSpread: 0.28,
+      hp: 3, tentacleEvery: [2.6, 3.2, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, droneEvery: [5, 4.2, 3.8], maxDrones: 3, ringEvery: 2.2, ringWarn: 0.8, orbDelay: 0.35, ringCount: 10, ringSpeed: 105, hurtTime: 1.5 },
   };
 
   // The bosses, one per world (picked by the level's theme).
@@ -864,6 +868,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
             world.make("drone", this.x + this.w / 2 - 12, dy, { vx: 0, vy: 60 });
           }
         }
+        if (this.phase === 1 && p && !p.dead) this.climbAttacks(dt, world, p);
         if (this.phase < 3) {
           // Hangs at the top of the tower, watching.
           this.x = this.homeX + Math.sin(this.elapsed) * 20;
@@ -894,6 +899,32 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
               delay: c.orbDelay, // the orbs hang around the core for a moment before they fly
               life: 8,
             });
+          }
+        }
+      },
+      // Phase 1: homing missiles and bursts of bullets, out of the tower walls a few tiles above you.
+      climbAttacks: function (dt, world, p) {
+        var c = BOSS_NUMBERS.network;
+        var pc = playerCenter(world);
+        var y = Math.max(2 * T(), p.y - 3 * T());
+        this.missileTimer = (this.missileTimer === undefined ? 2.5 : this.missileTimer) - dt;
+        if (this.missileTimer <= 0) {
+          this.missileTimer = c.missileEvery;
+          var mLeft = (this.missiles = (this.missiles || 0) + 1) % 2 === 0;
+          var mx = mLeft ? this.left + 2 : this.right - 32;
+          var a = Math.atan2(pc.y - y, pc.x - mx);
+          shoot(world, { x: mx, y: y, w: 30, h: 12, vx: Math.cos(a) * c.missileSpeed, vy: Math.sin(a) * c.missileSpeed, angle: a,
+            speed: c.missileSpeed, homing: c.missileTurn, homingTime: c.missileHoming, look: "missile", delay: c.missileWarn, life: 6 });
+        }
+        this.bulletTimer = (this.bulletTimer === undefined ? 1.2 : this.bulletTimer) - dt;
+        if (this.bulletTimer <= 0) {
+          this.bulletTimer = c.bulletEvery;
+          var bLeft = (this.bursts = (this.bursts || 0) + 1) % 2 === 1;
+          var bx = bLeft ? this.left + 2 : this.right - 12;
+          var aim = Math.atan2(pc.y - y, pc.x - bx);
+          for (var i = 0; i < c.bulletCount; i++) {
+            var ba = aim + (i - (c.bulletCount - 1) / 2) * c.bulletSpread;
+            shoot(world, { x: bx, y: y, vx: Math.cos(ba) * c.bulletSpeed, vy: Math.sin(ba) * c.bulletSpeed, delay: c.bulletWarn, life: 5 });
           }
         }
       },

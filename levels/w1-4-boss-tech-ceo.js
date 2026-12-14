@@ -39,7 +39,6 @@ Jumper.registerLevel({
     {"type":"coin","x":9,"y":8},
     {"type":"coin","x":10,"y":8},
     {"type":"coin","x":11,"y":8},
-    {"type":"enemy","x":14,"y":9},
     {"type":"boss","x":49,"y":10},
     {"type":"platform","x":37,"y":12,"toX":43,"toY":12}
   ]
