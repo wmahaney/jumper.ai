@@ -395,12 +395,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // Check the player against every entity after the player has moved.
     // prevBottom = where the player's feet were before this step (to tell a stomp from a bump).
     // Returns "die", "stomp" or null.
+    // How far (in pixels) John Henry's feet can be inside the top of a drone and still count as on top of it.
+    var DRONE_FEET = 10;
     world.interact = function (player, prevBottom) {
       var result = null;
       for (var i = 0; i < world.entities.length; i++) {
         var e = world.entities[i];
         if (!e.hurts(player, world)) continue;
         var fromAbove = player.vy > 0 && prevBottom <= e.y + 8;
+        // A drone (or buzz bit) that flies up into John Henry's feet counts as stomped too,
+        // even if he is standing still or still going up.
+        if ((e.type === "drone" || e.type === "buzzbit") && player.y + player.h <= e.y + DRONE_FEET) fromAbove = true;
         if (e.type === "servitor") {
           if (fromAbove && e.state !== "stunned") {
             e.stun(); // stomp a walking or sliding servitor: it folds up

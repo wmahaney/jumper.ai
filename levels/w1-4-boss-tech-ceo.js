@@ -1,5 +1,5 @@
 // 1-4: Boss - The Tech CEO
-// The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him shield, throw you back and fire more drones. 3 hits.
+// The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him put up a 3-second bubble shield, throw you back and fire more drones. 3 hits.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).

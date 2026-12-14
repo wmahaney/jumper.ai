@@ -25,9 +25,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   };
 
   var BOSS_NUMBERS = {
-    // World 1. Stands still on a pedestal. Stomp him 3 times; each time he puts up a shield,
+    // World 1. Stands still on a pedestal. Stomp him 3 times; each time he puts up a bubble shield (shieldTime seconds),
     // throws you back and fires a burst of drones. Drones can be bounced on.
-    ceo: { hp: 3, firstDrone: 1.5, droneEvery: 2.6, volley: 3, volleyGap: 0.35, shieldTime: 2.2, minionEvery: 5, maxMinions: 3, knockX: 420, knockY: 520 },
+    ceo: { hp: 3, firstDrone: 1.5, droneEvery: 2.6, volley: 3, volleyGap: 0.35, shieldTime: 3, minionEvery: 5, maxMinions: 3, knockX: 420, knockY: 520 },
     // World 2. Endurance: the screen scrolls, The Machine builds track ahead and lays traps behind it,
     // more and more as time goes on, until it breaks down at the data center.
     // As it breaks down it throws pieces of scrap metal back at you in arcs (it glows first), more and
@@ -323,6 +323,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           this.beaten(world);
           return 420;
         }
+        this.started = true; // (so the shield always counts down)
         this.state = "shield";
         this.timer = c.shieldTime;
         this.volleyLeft = c.volley;

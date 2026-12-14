@@ -121,7 +121,7 @@ function climb(l, row, steps) {
   // The Tech CEO stands on a pedestal too tall to jump onto from the floor: ride the moving platform
   // (or bounce off one of his drones) to land on him. The wall behind him means you can't get stuck there.
   const l = arenaLevel("1-4: Boss - The Tech CEO", "desert", "w1-4-boss-tech-ceo",
-    "The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him shield, throw you back and fire more drones. 3 hits.");
+    "The Tech CEO: stands on his pedestal sending out drones and minions. Ride the moving platform (or bounce on a drone) to land on him. Each hit makes him put up a 3-second bubble shield, throw you back and fire more drones. 3 hits.");
   l.coins(8, 8, 4).enemy(14, 9);
   l.box(49, 12, 51, 14, "B"); // pedestal
   l.box(52, 0, 61, 14, "B"); // solid wall behind him
@@ -309,7 +309,6 @@ function climb(l, row, steps) {
   l.ground(0, 159, 13);
   [[30, 33], [45, 49], [60, 62], [75, 79], [92, 95], [108, 112], [124, 127]].forEach(([a, b]) => l.clear(a, 13, b, 16));
   l.o("spawn", 3, 12);
-  l.row(52, 9, "----").row(84, 9, "----").row(116, 9, "----"); // places to hop up out of the way
   l.o("boss", 20, 11);
   l.o("mainframe", 145, 6);
   L.push(l);

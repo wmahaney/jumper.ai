@@ -128,11 +128,38 @@ test("CEO boss: stomp him, he shields, throws you back and fires drones; 3 stomp
   const before = world.entities.filter((e) => e.type === "drone").length;
   run(world, bystander(world), 1.5);
   assert.ok(world.entities.filter((e) => e.type === "drone").length >= before + 2, "fires a burst of drones");
-  run(world, bystander(world), 3);
+  run(world, bystander(world), 1.4);
+  assert.equal(boss.state, "shield", "the bubble shield is still up just before 3 seconds");
+  run(world, bystander(world), 0.2);
+  assert.equal(boss.state, "idle", "the bubble shield lasts about 3 seconds");
   boss.onStomp(world, p);
   boss.state = "idle";
   boss.onStomp(world, p);
   assert.equal(world.bossDefeated, true);
+});
+
+test("A drone that flies up into John Henry's feet gets stomped instead of hurting him", () => {
+  const world = bossWorld("1-4");
+  run(world, bystander(world), 6);
+  const drone = world.entities.find((e) => e.type === "drone" && e.state === "alive");
+  // John Henry standing still (not falling), with his feet just inside the top of the drone.
+  const p = J.physics.createPlayer(0, 0);
+  p.x = drone.x + drone.w / 2 - p.w / 2;
+  p.y = drone.y - p.h + 4;
+  p.vy = 0;
+  const r = world.interact(p, p.y + p.h);
+  assert.equal(r, "stomp");
+  assert.equal(drone.state, "popped");
+  assert.ok(p.vy < 0, "he bounces off it");
+  // But flying into one from the side still hurts.
+  const other = world.make("drone", 0, 0);
+  world.update(0, bystander(world)); // (new things join the level on the next update)
+  other.x = 20 * T;
+  other.y = 5 * T;
+  const q = J.physics.createPlayer(0, 0);
+  q.x = other.x - q.w + 6;
+  q.y = other.y - 8;
+  assert.equal(world.interact(q, q.y + q.h), "die");
 });
 
 test("CEO boss: drones can be bounced on, and sweeper minions walk out", () => {
