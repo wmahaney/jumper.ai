@@ -412,7 +412,7 @@ function climb(l, row, steps) {
   // The Clear-Cutter drives round the edge of the arena. Stay on the platforms when it sweeps the floor,
   // and mind the buzz bits patrolling between them.
   const l = arenaLevel("3-4: Boss - The Clear-Cutter", "junglecleared", "w3-4-boss-clear-cutter",
-    "The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol. It can't be hurt until its fuel runs out (40 seconds); then stomp it.");
+    "The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol, loose saw blades fly across the arena and it pops out more buzz drones. It can't be hurt until its fuel runs out (40 seconds); then stomp it.");
   l.o("crusher", 10, 5).enemy(18, 9).serv(22, 9);
   l.row(37, 12, "-----").row(52, 12, "-----").row(44, 9, "------");
   l.o("buzzbit", 37, 7, { toX: 41, toY: 7 }).o("buzzbit", 56, 7, { toX: 52, toY: 7 });
@@ -678,7 +678,7 @@ function climb(l, row, steps) {
   //   columns 82-83   the exit wall, which opens when the meltdown starts
   //   columns 84-215  the escape tunnel, with the end marker at 206
   const l = new Lvl("6-1: Boss - The Brain", 216, 17, "core", "w6-1-boss-the-brain",
-    "The Brain: a long dark hallway, then the last machine. Step on 4 switches through its spiral of orbs to break its tube, stomp it twice as it flies around firing missiles, then outrun the meltdown to the end marker.");
+    "The Brain: a long dark hallway, then the last machine. Step on 4 switches through its spiral of orbs to break its tube, stomp it 3 times as it flies around firing missiles, then outrun the meltdown to the end marker.");
   const F = 13;
   l.ground(0, 215, F);
   l.box(0, 0, 49, 6, "B"); // hallway ceiling

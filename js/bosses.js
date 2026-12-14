@@ -33,7 +33,12 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     drill: { speed: 90, startDelay: 2, phaseLength: 15, trapEvery: [3.0, 2.3, 1.7], rivetSpeed: 230 },
     // World 3. Roams around the edge of the arena, can't be hurt until its fuel runs out,
     // throws logs that roll along the floor and stops to use its flamethrower. Then stomp it once.
-    cutter: { speed: 215, intro: 1.5, fuelTime: 40, logEvery: 1.9, logRollSpeed: 200, flameEvery: 5, flameWarn: 0.7, flameTime: 1.1, flameLength: 3.5 },
+    // Saw blades fly across the arena from alternating walls (a blinking "!" warns where each comes from).
+    // sawHeights: how far above the floor each saw's bottom edge flies, in order
+    // (2 = jump it, 34 = stay down, 100 and 196 sweep the platforms).
+    // It also pops out buzz drones (saw-blade drones) that swoop at where you are, then fly back.
+    cutter: { speed: 215, intro: 1.5, fuelTime: 40, logEvery: 1.9, logRollSpeed: 200, flameEvery: 5, flameWarn: 0.7, flameTime: 1.1, flameLength: 3.5,
+      sawFirst: 3, sawEvery: 3.1, sawWarn: 0.8, sawSpeed: 340, sawHeights: [2, 34, 100, 2, 196, 34], buzzFirst: 6, buzzEvery: 6.5, maxBuzz: 2, buzzSpeed: 170 },
     // World 4. Phase 1: wreck enough of his minions while dodging missiles.
     // Phase 2: he runs and hops around; stomp him 3 times. Die and the fight starts again from phase 1.
     // missileHeights: how far above the floor each missile flies, in order (22 = jump it, 58 = stay down,
@@ -442,6 +447,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.logTimer = 1.5;
       this.flameTimer = BOSS_NUMBERS.cutter.flameEvery;
       this.flame = 0; // 0 off; >0 warning; <0 flame on (seconds left, negative)
+      this.sawTimer = BOSS_NUMBERS.cutter.sawFirst;
+      this.saws = 0;
+      this.buzzTimer = BOSS_NUMBERS.cutter.buzzFirst;
     },
     {
       update: function (dt, world) {
@@ -463,6 +471,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         if (this.elapsed >= c.fuelTime) {
           this.state = "empty";
           this.vy = 0;
+          // Its buzz drones lose their signal and drop out of the sky.
+          world.entities.forEach(function (e) {
+            if (e.type === "buzzbit" && e.fromBoss && e.state === "alive") (e.state = "falling"), (e.vy = -100);
+          });
           return;
         }
         if (this.state === "intro") {
@@ -471,6 +483,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           return;
         }
         var p = world.player;
+        this.sawsAndDrones(dt, world, p);
         // Flamethrower (only on the floor): stop, warn, then a burst of flame ahead of it.
         if (this.flame > 0) {
           this.flame -= dt;
@@ -506,11 +519,56 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         // Logs from the walls and the top.
         if (this.leg !== 3 && p) {
           this.logTimer -= dt;
-          glowFor(this, this.logTimer);
+          glowFor(this, Math.min(this.logTimer, this.buzzTimer));
           if (this.logTimer <= 0) {
             this.logTimer = c.logEvery;
             var d = dirFrom(this, p);
             shoot(world, { x: this.x + this.w / 2 - 14, y: this.y + this.h / 2, w: 28, h: 18, vx: d * 120, vy: -250, gravity: 1600, rolls: true, rollSpeed: d * c.logRollSpeed, look: "log", life: 7 });
+          }
+        }
+      },
+      // Saw blades across the arena, and buzz drones popping out of the cutter. These keep coming
+      // even while it's using its flamethrower.
+      sawsAndDrones: function (dt, world, p) {
+        var c = BOSS_NUMBERS.cutter;
+        var floor = this.floorY + this.h;
+        this.sawTimer -= dt;
+        if (this.sawTimer <= 0) {
+          this.sawTimer = c.sawEvery;
+          var up = c.sawHeights[this.saws % c.sawHeights.length];
+          var fromRight = this.saws++ % 2 === 0;
+          var size = 24;
+          shoot(world, {
+            x: fromRight ? this.maxX + this.w - size : this.minX,
+            y: floor - up - size,
+            w: size,
+            h: size,
+            vx: (fromRight ? -1 : 1) * c.sawSpeed,
+            look: "saw",
+            delay: c.sawWarn,
+            life: 5,
+          });
+        }
+        if (!p || p.dead) return;
+        this.buzzTimer -= dt;
+        glowFor(this, this.buzzTimer); // glows before a buzz drone pops out
+        if (this.buzzTimer <= 0) {
+          this.buzzTimer = c.buzzEvery;
+          var alive = world.entities.concat(world.pending).filter(function (e) {
+            return e.type === "buzzbit" && e.fromBoss && e.state === "alive";
+          }).length;
+          if (alive < c.maxBuzz) {
+            var bz = world.make("buzzbit", 0, 0);
+            // It swoops from the cutter to just above where John Henry is standing, then back again.
+            bz.ax = this.x + this.w / 2 - bz.w / 2;
+            bz.ay = this.y + this.h / 2 - bz.h / 2;
+            bz.bx = Math.max(this.minX, Math.min(this.maxX + this.w - bz.w, p.x + p.w / 2 - bz.w / 2));
+            bz.by = Math.max(this.topY, Math.min(floor - bz.h - 2, p.y - T()));
+            bz.x = bz.ax;
+            bz.y = bz.ay;
+            bz.period = Math.max(2, (2 * Math.hypot(bz.bx - bz.ax, bz.by - bz.ay)) / c.buzzSpeed);
+            bz.fromBoss = true;
+            bz.temporary = true; // gone when the boss is beaten
           }
         }
       },

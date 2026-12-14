@@ -2431,7 +2431,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(x + w - 4 - r / 2, y + 1, r, 2);
   }
 
-  // Everything that gets thrown or fired. look: bolt, rivet, log, missile, gpu, wave, orb
+  // Everything that gets thrown or fired. look: bolt, rivet, log, missile, gpu, wave, orb, saw
   function drawShot(ctx, e, view, time) {
     var x = e.x - view.x,
       y = e.y - view.y;
@@ -2499,6 +2499,30 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fill();
       ctx.fillStyle = "#ff5252";
       ctx.fillRect(x + e.w * 0.4, y + e.h * 0.45, 4, 3); // a dying light on it
+    } else if (e.look === "saw") {
+      // a loose saw blade spinning across the arena (The Clear-Cutter)
+      var sr = e.w / 2;
+      ctx.save();
+      ctx.translate(x + sr, y + e.h / 2);
+      ctx.rotate(time * 30 * (e.vx < 0 ? -1 : 1));
+      ctx.fillStyle = "#cfd8dc";
+      ctx.beginPath();
+      for (var st = 0; st < 20; st++) {
+        var sa = (st / 20) * Math.PI * 2;
+        var srr = st % 2 ? sr - 4 : sr;
+        ctx.lineTo(Math.cos(sa) * srr, Math.sin(sa) * srr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#78909c";
+      ctx.beginPath();
+      ctx.arc(0, 0, sr - 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#37474f";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     } else if (e.look === "missile") {
       ctx.fillStyle = "#90a4ae";
       ctx.fillRect(x + 6, y, e.w - 6, e.h);

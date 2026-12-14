@@ -4,7 +4,7 @@
 //   THE BRAIN (World 6, theme "core"). Three phases:
 //     1. It floats in a glass tube, firing a slow spiral of orbs and bursts of aimed bolts.
 //        Step on all 4 switches to shatter the tube.
-//     2. It flies around the arena firing missiles while drones cross the room. Stomp it twice.
+//     2. It flies around the arena firing missiles while drones cross the room. Stomp it 3 times.
 //        (You can bounce off the drones to reach it.)
 //     3. Meltdown. The exit opens and a wall of fire spreads from The Brain: run for the end marker
 //        while rubble falls from the ceiling. Reaching the marker wins the fight.
@@ -34,7 +34,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       arenaHalfWidth: 16, // the arena reaches this many tiles left and right of The Brain's start
       spiralEvery: 0.3, spiralStep: 0.4, spiralSpeed: 110, // phase 1: the spiral of orbs
       aimedEvery: 3.4, aimedSpeed: 220, aimedSpread: 0.28, // phase 1: bursts of 3 bolts at you
-      hp: 2, hurtTime: 1.6,
+      hp: 3, hurtTime: 1.6,
       missileEvery: 2.4, missileWarn: 0.7, missileSpeed: 320, // phase 2
       crossEvery: 2.6, crossSpeed: 170, crossHeights: [2.4, 4.6, 3.4], // phase 2: drones crossing (tiles above the floor)
       blastDelay: 1.8, blastSpeed: 205, // phase 3: the wall of fire
