@@ -2780,6 +2780,14 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (e.look === "king" && e.phase === 1 && st !== "broken") st = "idle";
     if (e.look === "cutter" && e.state === "empty") st = "dizzy";
     drawBoss(ctx, x, y, e.w, e.h, e.facing, e.look, st, flash, time);
+    if (e.look === "ceo" && e.minionWarnX !== null && e.minionWarnX !== undefined && Math.floor(time * 8) % 2) {
+      // a sweeper bot is about to come out here
+      ctx.fillStyle = "#ff1744";
+      ctx.font = "bold 26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("!", e.minionWarnX - view.x, e.minionWarnY - view.y - 4);
+    }
     if (e.look === "king" && e.windup && Math.floor(time * 8) % 2) {
       // about to fire a missile out of his body: a blinking "!" where it will come out
       ctx.fillStyle = "#ff1744";

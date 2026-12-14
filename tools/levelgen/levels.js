@@ -412,7 +412,7 @@ function climb(l, row, steps) {
   // and mind the buzz bits patrolling between them.
   const l = arenaLevel("3-4: Boss - The Clear-Cutter", "junglecleared", "w3-4-boss-clear-cutter",
     "The Clear-Cutter: races round the edge of the arena throwing rolling logs, and stops on the floor to use its flamethrower, while saw drones patrol, volleys of saw blades fly across the arena (a buzzsaw bullet hell) and it keeps popping out more buzz drones. It can't be hurt until its fuel runs out (60 seconds); then stomp it.");
-  l.o("crusher", 10, 5).enemy(18, 9).serv(22, 9);
+  // (no enemies or traps on the way in)
   l.row(37, 12, "-----").row(52, 12, "-----").row(44, 9, "------");
   l.o("buzzbit", 37, 7, { toX: 41, toY: 7 }).o("buzzbit", 56, 7, { toX: 52, toY: 7 });
   l.o("buzzbit", 46, 11, { toX: 46, toY: 14 });
@@ -533,7 +533,7 @@ function climb(l, row, steps) {
   // The Machine King: wreck 10 minions while dodging missiles and drones,
   // then stomp him 3 times while he runs around. Die and it's back to phase 1.
   const l = arenaLevel("4-4: Boss - The Machine King", "factory", "w4-4-boss-machine-king",
-    "The Machine King: he rolls along the bottom of the arena firing missiles out of his body while his minions drop in and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
+    "The Machine King: he rolls along the bottom of the arena firing homing missiles out of his body while his minions drop in and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.");
   l.row(35, 12, "-----").row(47, 12, "-----").row(41, 9, "-----");
   l.o("boss", 56, 13);
   L.push(l);
@@ -643,7 +643,7 @@ function climb(l, row, steps) {
   // (phase 2), then stomp its core 3 times through rings of orbs (phase 3).
   const H = 64;
   const l = new Lvl("5-4: Boss - The Network", 32, H, "machinecore", "w5-4-boss-the-network",
-    "The Network: climb its tower while tentacles sweep all the way across, drones chase you, homing missiles hunt you and bursts of bullets fly at you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.");
+    "The Network: climb its tower while tentacles sweep all the way across, drones chase you, homing missiles hunt you and bursts of bullets fly at you, step on all four switches at the top while it flies around shooting at you, then dodge rings of energy orbs and stomp its core 3 times.");
   l.box(0, 0, 0, H - 1).box(31, 0, 31, H - 1);
   l.ground(0, 31, H - 2);
   l.o("spawn", 3, H - 3);

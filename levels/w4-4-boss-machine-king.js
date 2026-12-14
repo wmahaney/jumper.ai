@@ -1,5 +1,5 @@
 // 4-4: Boss - The Machine King
-// The Machine King: he rolls along the bottom of the arena firing missiles out of his body while his minions drop in and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.
+// The Machine King: he rolls along the bottom of the arena firing homing missiles out of his body while his minions drop in and drones dive at you. Wreck 10 minions and he comes down off his throne: stomp him 3 times as he runs around.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).

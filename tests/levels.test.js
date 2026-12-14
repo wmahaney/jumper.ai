@@ -162,6 +162,30 @@ test("A drone that flies up into John Henry's feet gets stomped instead of hurti
   assert.equal(world.interact(q, q.y + q.h), "die");
 });
 
+test("CEO boss: a blinking warning shows where each sweeper bot will come out", () => {
+  const world = bossWorld("1-4");
+  const boss = world.boss;
+  let warnedAt = null,
+    spawnedAt = null;
+  run(world, bystander(world), 8, () => {
+    if (warnedAt === null && boss.minionWarnX !== null) warnedAt = { x: boss.minionWarnX, t: world.time };
+    const m = world.entities.find((e) => e.minion);
+    if (m && spawnedAt === null) spawnedAt = { x: m.x + m.w / 2, t: world.time };
+    return spawnedAt !== null;
+  });
+  assert.ok(warnedAt && spawnedAt, "a minion came out after a warning");
+  assert.ok(spawnedAt.t - warnedAt.t >= 0.9, "the warning comes about a second early");
+  assert.ok(Math.abs(spawnedAt.x - warnedAt.x) < 2, "it comes out where the warning was");
+});
+
+test("boss levels 1-4, 3-4 and 4-4 have no enemies or traps on the way in", () => {
+  for (const name of ["1-4", "3-4", "4-4"]) {
+    const data = J.builtInLevels.find((l) => l.name.startsWith(name));
+    const extra = data.objects.filter((o) => !["spawn", "checkpoint", "mainframe", "boss", "coin", "platform", "buzzbit"].includes(o.type));
+    assert.deepEqual(extra.map((o) => o.type), [], name);
+  }
+});
+
 test("CEO boss: drones can be bounced on, and sweeper minions walk out", () => {
   const world = bossWorld("1-4");
   run(world, bystander(world), 6);
@@ -247,10 +271,9 @@ test("Machine King: rolls along the floor firing missiles out of himself; enough
   });
   assert.notEqual(boss.x, startX, "he moves around the bottom of the arena");
   assert.ok(stopped, "he stops and winds up before he fires");
-  assert.ok(missile && missile.vx < -400, "fast missiles at John Henry");
+  assert.ok(missile && missile.vx < -200 && missile.homing > 0, "homing missiles at John Henry");
   assert.ok(fromBody, "the missile comes out of his body");
   assert.equal(J.world.BOSS_NUMBERS.king.killsNeeded, 10);
-  assert.ok(new Set(J.world.BOSS_NUMBERS.king.missileHeights).size >= 2, "missiles come at a low and a high height");
   run(world, bystander(world), 8);
   assert.ok(world.entities.some((e) => e.type === "drone"), "drones join the fight");
   assert.ok(!boss.canBeStomped(onTopOf(boss), world), "can't be stomped in phase 1");
@@ -282,6 +305,19 @@ test("The Network: climb to start phase 2, four switches start phase 3, 3 stomps
   assert.equal(boss.phase, 2);
   const switches = world.entities.filter((e) => e.type === "switch");
   assert.equal(switches.length, 4);
+  // The arena floor turns solid, so you can't drop back down the tower and get stuck out of sight.
+  const floorRow = Math.floor(boss.arenaY / T);
+  assert.ok(J.physics.isSolidTile(world.level, 15, floorRow), "the arena floor is sealed");
+  // Phase 2: it flies around and shoots at you.
+  const perch = { x: boss.x, y: boss.y };
+  const shooter = J.physics.createPlayer(10 * T, boss.arenaY - 40);
+  let shots = 0;
+  run(world, shooter, 4, () => {
+    shots = Math.max(shots, world.entities.filter((e) => e.type === "shot" && e.look === "bolt").length);
+    return false;
+  });
+  assert.ok(Math.hypot(boss.x - perch.x, boss.y - perch.y) > T, "it leaves its perch and flies around");
+  assert.ok(shots >= 3, "it shoots at you while you go for the switches");
   switches.forEach((s) => (s.state = "on"));
   world.update(DT, bystander(world));
   assert.equal(boss.phase, 3);
