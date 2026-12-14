@@ -27,7 +27,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   var BOSS_NUMBERS = {
     // World 1. Stands still on a pedestal. Stomp him 3 times; each time he puts up a bubble shield (shieldTime seconds),
     // throws you back and fires a burst of drones. Drones can be bounced on.
-    ceo: { hp: 3, firstDrone: 1.5, droneEvery: 2.6, volley: 3, volleyGap: 0.35, shieldTime: 3, minionEvery: 5, maxMinions: 3, knockX: 420, knockY: 520 },
+    ceo: { hp: 3, firstDrone: 1.5, droneEvery: 2.6, volley: 3, volleyGap: 0.35, shieldTime: 3, minionEvery: 5, minionWarn: 1, maxMinions: 3, knockX: 420, knockY: 520 },
     // World 2. Endurance: the screen scrolls, The Machine builds track ahead and lays traps behind it,
     // more and more as time goes on, until it breaks down at the data center.
     // As it breaks down it throws pieces of scrap metal back at you in arcs (it glows first), more and
@@ -52,17 +52,19 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // World 4. Phase 1: he rolls back and forth along the bottom of the arena while you wreck enough
     // of his minions; touching him then just shoves you away. Phase 2: he runs and hops around; stomp him 3 times.
     // Die and the fight starts again from phase 1.
-    // He fires missiles out of his own body, at whoever is in front of him. Before each one he stops,
-    // glows and a "!" blinks where it will come out. missileHeights: how far above the floor each missile
-    // flies, in order (22 = jump it, 46 = stay down).
-    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, walkSpeed: 120, missileEvery: 1.7, missileWarn: 0.8, missileSpeed: 520, missileHeights: [22, 46, 46, 22, 46, 22, 22, 46], droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4, phase2MissileWarn: 0.45 },
+    // He fires homing missiles out of his own body. Before each one (in phase 1) he stops, glows and a
+    // "!" blinks where it will come out. A missile turns toward John Henry at up to missileTurn radians
+    // a second for missileHoming seconds, then flies straight: outrun its turn, or make it overshoot.
+    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, walkSpeed: 120, missileEvery: 1.9, missileWarn: 0.8, missileSpeed: 330, missileTurn: 2.0, missileHoming: 1.8, droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4, phase2MissileWarn: 0.45 },
     // World 5. Phase 1: climb the tower past tentacles and drones. Phase 2: step on all 4 switches.
     // Phase 3: everything at once plus rings of energy orbs; stomp its core 3 times.
     // Phase 1 also has homing missiles and bursts of bullets. Each comes out of the tower wall near you,
     // after a blinking "!" warning: missiles from one wall, bullets from the other, swapping each time.
-    network: { missileEvery: 3.4, missileWarn: 0.7, missileSpeed: 210, missileTurn: 2.2, missileHoming: 2.5,
-      bulletEvery: 2.2, bulletWarn: 0.6, bulletSpeed: 230, bulletCount: 3, bulletSpread: 0.28,
-      hp: 3, tentacleEvery: [2.6, 3.2, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, droneEvery: [5, 4.2, 3.8], maxDrones: 3, ringEvery: 2.2, ringWarn: 0.8, orbDelay: 0.35, ringCount: 10, ringSpeed: 105, hurtTime: 1.5 },
+    // Phase 2: it flies around above the switches, firing aimed bursts of bolts (it glows first).
+    network: { missileEvery: 2.8, missileWarn: 0.7, missileSpeed: 230, missileTurn: 2.2, missileHoming: 2.5,
+      bulletEvery: 1.8, bulletWarn: 0.6, bulletSpeed: 240, bulletCount: 3, bulletSpread: 0.26,
+      p2ShotEvery: 2.2, p2ShotCount: 3, p2ShotSpread: 0.3, p2ShotSpeed: 220,
+      hp: 3, tentacleEvery: [2.2, 3.0, 3.8], tentacleWarn: 1.0, tentacleTime: 0.6, droneEvery: [4.2, 4.2, 3.8], maxDrones: 3, ringEvery: 2.2, ringWarn: 0.8, orbDelay: 0.35, ringCount: 10, ringSpeed: 105, hurtTime: 1.5 },
   };
 
   // The bosses, one per world (picked by the level's theme).
@@ -262,7 +264,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.minionSide = -1;
       this.volleyLeft = 0;
       this.volleyTimer = 0;
-      this.arenaLeft = wallsAround(level, this.x + this.w / 2, this.y + this.h + T() / 2 - 1).left;
+      this.minionWarnX = null; // where the next sweeper bot will come out (shown with a "!")
+      // The fight starts when you step into the arena, which begins at the mainframe.
+      // (Measuring from his pedestal found the pedestal itself, so he only woke up once you reached it.)
+      var mf = level.objects.filter(function (d) { return d.type === "mainframe"; })[0];
+      this.arenaLeft = mf ? mf.x * T() : wallsAround(level, this.x + this.w / 2, this.y + this.h + T() / 2 - 1).left;
     },
     {
       update: function (dt, world) {
@@ -295,20 +301,29 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
             this.launchDrone(world);
           }
         }
-        // Minions: sweeper bots walk out from either side of his pedestal.
+        // Minions: sweeper bots walk out from either side of his pedestal. A blinking "!" shows
+        // where the next one will come out, minionWarn seconds before it does.
         this.minionTimer -= dt;
+        var room = countAlive(world, function (e) { return e.minion; }) < c.maxMinions;
+        if (this.minionTimer <= c.minionWarn && room && this.minionWarnX === null) {
+          var side = -this.minionSide;
+          var x = side < 0 ? this.x - 40 : this.x + this.w + 40;
+          // (if that side is walled off, they come out of the other side)
+          if (J.physics.isSolidTile(world.level, Math.floor(x / T()), Math.floor((this.y + this.h - 4) / T()))) {
+            side = -side;
+            x = side < 0 ? this.x - 40 : this.x + this.w + 40;
+          }
+          this.minionWarnX = x;
+          this.minionWarnSide = side;
+          this.minionWarnY = groundBelow(world.level, x, this.y + this.h);
+        }
         if (this.minionTimer <= 0) {
           this.minionTimer = c.minionEvery;
-          if (countAlive(world, function (e) { return e.minion; }) < c.maxMinions) {
-            this.minionSide = -this.minionSide;
-            var x = this.minionSide < 0 ? this.x - 40 : this.x + this.w + 40;
-            // (if that side is walled off, they come out of the other side)
-            if (J.physics.isSolidTile(world.level, Math.floor(x / T()), Math.floor((this.y + this.h - 4) / T()))) {
-              this.minionSide = -this.minionSide;
-              x = this.minionSide < 0 ? this.x - 40 : this.x + this.w + 40;
-            }
-            spawnWalker(world, "enemy", x, this.y + this.h, this.minionSide);
+          if (this.minionWarnX !== null) {
+            this.minionSide = this.minionWarnSide;
+            spawnWalker(world, "enemy", this.minionWarnX, this.y + this.h, this.minionSide);
           }
+          this.minionWarnX = null;
         }
       },
       launchDrone: function (world) {
@@ -691,24 +706,32 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
             world.make("drone", this.x + this.w / 2 - 12, this.y - 30, { vx: -60, vy: -120 });
           }
         }
-        // Missiles out of his own body, toward whoever is in front of him.
+        // Homing missiles out of his own body.
         var p = world.player;
         this.missileTimer -= dt;
         if (this.missileTimer <= 0) {
           this.missileTimer = this.phase === 1 ? c.missileEvery : c.phase2MissileEvery;
-          var up = c.missileHeights[this.missiles++ % c.missileHeights.length];
+          this.missiles++;
           var d = p ? dirFrom(this, p) : this.facing;
           if (this.phase === 1) this.facing = d;
-          var floor = this.phase === 1 ? this.floorY : this.y + this.h; // (in phase 2 he may be mid-hop)
+          var mx = d > 0 ? this.x + this.w : this.x - 30,
+            my = this.y + this.h / 2 - 6;
+          var pc = playerCenter(world);
+          var a = pc ? Math.atan2(pc.y - my, pc.x - (mx + 15)) : d > 0 ? 0 : Math.PI;
           shoot(world, {
-            x: d > 0 ? this.x + this.w : this.x - 30,
-            y: floor - up - 12,
+            x: mx,
+            y: my,
             w: 30,
             h: 12,
-            vx: d * c.missileSpeed,
+            vx: Math.cos(a) * c.missileSpeed,
+            vy: Math.sin(a) * c.missileSpeed,
+            angle: a,
+            speed: c.missileSpeed,
+            homing: c.missileTurn,
+            homingTime: c.missileHoming,
             look: "missile",
             delay: this.phase === 1 ? 0 : c.phase2MissileWarn,
-            life: 4,
+            life: 5,
           });
         }
         if (this.phase === 1) {
@@ -835,8 +858,18 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.ringTimer = 1.5;
       this.rings = 0;
       this.t3 = 0; // seconds in phase 3
+      if (this.phase >= 2) this.sealArena(level);
     },
     {
+      // Once you're in the arena its floor turns solid, so you can't drop back down the tower
+      // (the camera stays on the arena, so you'd be stuck out of sight).
+      sealArena: function (level) {
+        var row = Math.floor(this.arenaY / T());
+        for (var col = 1; col < level.width - 1; col++) {
+          var t = level.grid[row][col];
+          if (t === "-" || t === ".") level.grid[row][col] = "#";
+        }
+      },
       update: function (dt, world) {
         var c = BOSS_NUMBERS.network;
         this.elapsed += dt;
@@ -853,7 +886,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           switches.forEach(function (s) {
             s.state = "on";
           });
-        if (this.phase === 1 && p && !p.dead && p.y + p.h <= this.arenaY) {
+        if (this.phase === 1 && p && !p.dead && p.y + p.h <= this.arenaY - 2) { // (feet fully above the arena floor)
+          this.sealArena(world.level);
+          clearAttacks(world); // the climb's missiles and bullets don't follow you into the arena
           this.phase = 2;
           world.bossPhase = 2;
           world.shake = 0.3;
@@ -886,18 +921,43 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           }
         }
         if (this.phase === 1 && p && !p.dead) this.climbAttacks(dt, world, p);
-        if (this.phase < 3) {
+        if (this.phase === 1) {
           // Hangs at the top of the tower, watching.
           this.x = this.homeX + Math.sin(this.elapsed) * 20;
           this.y = this.homeY;
+          return;
+        }
+        if (this.phase === 2) {
+          // Flies around above the switches, firing bursts of bolts at you. It can't be hurt yet.
+          this.t2 = (this.t2 || 0) + dt;
+          var k2 = Math.min(1, this.t2 / 1.5); // eases out from its perch
+          var mid = (this.left + this.right) / 2 - this.w / 2;
+          var wx = mid + Math.sin(this.t2 * 0.8) * ((this.right - this.left) / 2 - 3 * T());
+          var wy = this.cameraY() + 1.4 * T() + Math.sin(this.t2 * 1.6) * 0.8 * T(); // just inside the top of the screen
+          this.x += (wx - this.x) * k2;
+          this.y += (wy - this.y) * k2;
+          this.shotTimer = (this.shotTimer === undefined ? 1.5 : this.shotTimer) - dt;
+          glowFor(this, this.shotTimer);
+          if (this.shotTimer <= 0 && p && !p.dead) {
+            this.shotTimer = c.p2ShotEvery;
+            var pc2 = playerCenter(world);
+            var ox = this.x + this.w / 2,
+              oy = this.y + this.h / 2;
+            var base = Math.atan2(pc2.y - oy, pc2.x - ox);
+            for (var si = 0; si < c.p2ShotCount; si++) {
+              var sa = base + (si - (c.p2ShotCount - 1) / 2) * c.p2ShotSpread;
+              shoot(world, { x: ox - 6, y: oy - 6, vx: Math.cos(sa) * c.p2ShotSpeed, vy: Math.sin(sa) * c.p2ShotSpeed, passThrough: true, life: 5 });
+            }
+          }
           return;
         }
         // Phase 3: drifts in a figure of eight and fires rings of orbs (with a gap to slip through).
         this.t3 += dt;
         var cx = (this.left + this.right) / 2 - this.w / 2;
         var span = (this.right - this.left) / 2 - 5 * T();
-        this.x = cx + Math.sin(this.t3 * 0.5) * span;
-        this.y = this.homeY + 5 * T() + Math.sin(this.t3) * 1.5 * T(); // low enough to stomp from the platforms
+        var k3 = Math.min(1, this.t3 / 1.2); // glides down from where it was flying in phase 2
+        this.x += (cx + Math.sin(this.t3 * 0.5) * span - this.x) * k3;
+        this.y += (this.homeY + 5 * T() + Math.sin(this.t3) * 1.5 * T() - this.y) * k3; // low enough to stomp from the platforms
         this.ringTimer -= dt;
         glowFor(this, this.ringTimer * (GLOW_TIME / c.ringWarn)); // charges up before each ring
         if (this.ringTimer <= 0) {

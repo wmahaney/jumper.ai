@@ -1,5 +1,5 @@
 // 5-4: Boss - The Network
-// The Network: climb its tower while tentacles sweep all the way across, drones chase you, homing missiles hunt you and bursts of bullets fly at you, step on all four switches at the top, then dodge rings of energy orbs and stomp its core 3 times.
+// The Network: climb its tower while tentacles sweep all the way across, drones chase you, homing missiles hunt you and bursts of bullets fly at you, step on all four switches at the top while it flies around shooting at you, then dodge rings of energy orbs and stomp its core 3 times.
 // To edit it: open editor.html, choose it under "Open built-in level", change it,
 // then click "Export for game folder (.js)" and replace this file with the download.
 // Then run "npm run solve" to check it can still be beaten (see README).
