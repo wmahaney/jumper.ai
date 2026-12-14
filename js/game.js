@@ -7,8 +7,11 @@
   var T = J.config.TILE_SIZE;
   var canvas = document.getElementById("game");
   var ctx = canvas.getContext("2d");
+  // The game always thinks in a 960 x 540 screen (VIEW_W x VIEW_H), so levels look the same
+  // on every monitor. fitCanvas() below just draws that screen bigger to fill the window.
   var VIEW_W = canvas.width;
   var VIEW_H = canvas.height;
+  var scale = 1; // real screen pixels per game pixel (set by fitCanvas)
 
   var state = null; // everything about the level being played (set in startLevel)
   var cardsSeen = {}; // boss levels whose title card has already played (since the game was opened)
@@ -346,8 +349,27 @@
 
   // ---------- Drawing ----------
 
+  // Make the game as big as the browser window allows, keeping its 16:9 shape.
+  // The canvas gets one real pixel for each screen pixel, so text and art stay sharp.
+  function fitCanvas() {
+    var toolbar = document.querySelector(".toolbar");
+    var help = document.querySelector(".help");
+    var availW = document.documentElement.clientWidth - 32;
+    var availH = window.innerHeight - (toolbar ? toolbar.offsetHeight : 0) - (help ? help.offsetHeight : 0) - 56;
+    var w = Math.floor(Math.max(320, Math.min(availW, (availH * VIEW_W) / VIEW_H)));
+    var h = Math.round((w * VIEW_H) / VIEW_W);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    scale = canvas.width / VIEW_W;
+  }
+  window.addEventListener("resize", fitCanvas);
+  fitCanvas();
+
   function draw() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (menu.open) {
       J.title.draw(ctx, VIEW_W, VIEW_H, menu, menuTime);
       return;

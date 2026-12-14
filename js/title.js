@@ -92,10 +92,20 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   }
 
   // Where each menu item sits on the canvas (used for drawing and mouse clicks).
+  // Screens with long lists use a smaller title at the top, so the list has room to fit
+  // above the railroad without running into the ground, John Henry or the robots.
+  function isListScreen(menu) {
+    return menu.screen === "levels" || menu.screen === "worldlevels" || menu.screen === "files" || menu.screen === "erase";
+  }
+
   function layout(menu, w, h) {
     var items = itemsFor(menu);
-    var itemH = menu.screen === "levels" ? 31 : menu.screen === "worldlevels" ? 36 : 40;
-    var top = menu.screen === "controls" || menu.screen === "story" ? h - 90 : 250;
+    var list = isListScreen(menu);
+    var itemH = list ? 36 : 40;
+    var top = menu.screen === "controls" || menu.screen === "story" ? h - 90 : list ? 150 : 250;
+    // Squeeze the buttons together if a list is still too long to end above the ground.
+    var bottom = h - 80;
+    if (list && items.length > 0) itemH = Math.min(itemH, Math.floor((bottom - top + 6) / items.length));
     var bw = menu.screen === "files" || menu.screen === "erase" || menu.screen === "levels" || menu.screen === "worldlevels" ? 460 : 300;
     return items.map(function (item, i) {
       return { item: item, x: w / 2 - bw / 2, y: top + i * itemH, w: bw, h: itemH - 6 };
@@ -142,20 +152,24 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       return;
     }
 
-    // Title.
+    // Title. List screens get a smaller one (and no tagline) to make room for the list.
+    var list = isListScreen(menu);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 88px sans-serif";
+    var titleY = list ? 50 : 92;
+    ctx.font = list ? "bold 56px sans-serif" : "bold 88px sans-serif";
     ctx.fillStyle = "#3e2723";
-    ctx.fillText(TITLE, w / 2 + 4, 92 + 4);
+    ctx.fillText(TITLE, w / 2 + 4, titleY + 4);
     ctx.fillStyle = "#fff8e1";
-    ctx.fillText(TITLE, w / 2, 92);
-    ctx.font = "bold 32px sans-serif";
+    ctx.fillText(TITLE, w / 2, titleY);
+    ctx.font = list ? "bold 24px sans-serif" : "bold 32px sans-serif";
     ctx.fillStyle = "#7b1f1f";
-    ctx.fillText(SUBTITLE, w / 2, 160);
-    ctx.font = "italic 16px sans-serif";
-    ctx.fillStyle = "#4e342e";
-    ctx.fillText(TAGLINE, w / 2, 200);
+    ctx.fillText(SUBTITLE, w / 2, list ? 96 : 160);
+    if (!list) {
+      ctx.font = "italic 16px sans-serif";
+      ctx.fillStyle = "#4e342e";
+      ctx.fillText(TAGLINE, w / 2, 200);
+    }
 
     if (menu.screen === "controls") drawControls(ctx, w);
     var headings = { levels: "Choose a world (free play)", files: "Choose a save file", erase: "Erase which file?" };
@@ -165,7 +179,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (headings[menu.screen]) {
       ctx.font = "bold 18px sans-serif";
       ctx.fillStyle = "#3e2723";
-      ctx.fillText(headings[menu.screen], w / 2, 232);
+      ctx.fillText(headings[menu.screen], w / 2, list ? 130 : 232);
     }
 
     // Menu buttons.
@@ -181,7 +195,13 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
       }
       ctx.fillStyle = "#fff8e1";
-      ctx.font = (selected ? "bold " : "") + (bw > 300 ? "18px" : "20px") + " sans-serif";
+      // Shrink the text if a long name would spill out of its button.
+      var size = bw > 300 ? 18 : 20;
+      ctx.font = (selected ? "bold " : "") + size + "px sans-serif";
+      while (size > 11 && ctx.measureText(b.item.label).width > b.w - 20) {
+        size--;
+        ctx.font = (selected ? "bold " : "") + size + "px sans-serif";
+      }
       ctx.fillText(b.item.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
     });
 
