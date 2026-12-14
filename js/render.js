@@ -2431,7 +2431,31 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(x + w - 4 - r / 2, y + 1, r, 2);
   }
 
-  // Everything that gets thrown or fired. look: bolt, rivet, log, missile, gpu, wave, orb, saw
+  // The spinning drill bit under a drill drone (The Machine): a cone pointing down, with a turning spiral.
+  function drawDrillBit(ctx, cx, top, len, time) {
+    ctx.fillStyle = "#90a4ae";
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, top);
+    ctx.lineTo(cx + 7, top);
+    ctx.lineTo(cx, top + len);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#455a64";
+    ctx.lineWidth = 2;
+    var shift = (time * 30) % 5;
+    for (var k = 0; k < 3; k++) {
+      var yy = top + shift + k * 5;
+      var half = 7 * (1 - (yy - top) / len);
+      if (half <= 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx - half, yy);
+      ctx.lineTo(cx + half, yy + 3);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+
+  // Everything that gets thrown or fired. look: bolt, rivet, log, missile, gpu, wave, orb, saw, scrap
   function drawShot(ctx, e, view, time) {
     var x = e.x - view.x,
       y = e.y - view.y;
@@ -2499,6 +2523,26 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fill();
       ctx.fillStyle = "#ff5252";
       ctx.fillRect(x + e.w * 0.4, y + e.h * 0.45, 4, 3); // a dying light on it
+    } else if (e.look === "scrap") {
+      // a bent piece of metal tumbling off The Machine
+      ctx.save();
+      ctx.translate(x + e.w / 2, y + e.h / 2);
+      ctx.rotate(e.spin);
+      ctx.fillStyle = "#78909c";
+      ctx.beginPath();
+      ctx.moveTo(-8, -5);
+      ctx.lineTo(2, -7);
+      ctx.lineTo(8, -2);
+      ctx.lineTo(5, 6);
+      ctx.lineTo(-3, 4);
+      ctx.lineTo(-7, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#bf360c"; // rust
+      ctx.fillRect(-4, -2, 4, 3);
+      ctx.fillStyle = "#37474f"; // a rivet hole
+      ctx.fillRect(3, 0, 2, 2);
+      ctx.restore();
     } else if (e.look === "saw") {
       // a loose saw blade spinning across the arena (The Clear-Cutter)
       var sr = e.w / 2;
@@ -2952,7 +2996,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     } else if (e.type === "shot") {
       if (e.state === "alive") drawShot(ctx, e, view, time);
     } else if (e.type === "drone") {
-      if (e.state !== "gone") drawDrone(ctx, e.x - vx, e.y - vy, e.w, e.h, time, e.state === "popped");
+      if (e.state !== "gone") drawDrone(ctx, e.x - vx, e.y - vy, e.w, e.drill ? 16 : e.h, time, e.state === "popped");
+      if (e.drill && e.state === "alive") drawDrillBit(ctx, e.x - vx + e.w / 2, e.y - vy + 14, e.h - 14, time);
       if (e.state === "alive" && e.mode === "warn" && Math.floor(time * 16) % 2) {
         // about to dive: it flashes
         ctx.strokeStyle = "#ff1744";

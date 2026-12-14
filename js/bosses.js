@@ -30,15 +30,25 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ceo: { hp: 3, firstDrone: 1.5, droneEvery: 2.6, volley: 3, volleyGap: 0.35, shieldTime: 2.2, minionEvery: 5, maxMinions: 3, knockX: 420, knockY: 520 },
     // World 2. Endurance: the screen scrolls, The Machine builds track ahead and lays traps behind it,
     // more and more as time goes on, until it breaks down at the data center.
-    drill: { speed: 90, startDelay: 2, phaseLength: 15, trapEvery: [3.0, 2.3, 1.7], rivetSpeed: 230 },
+    // As it breaks down it throws pieces of scrap metal back at you in arcs (it glows first), more and
+    // more often: scrapEvery and scrapCount are per phase. scrapSpeeds: how hard each piece is thrown
+    // backwards, in turn, so they land at different distances. It also launches drill drones, which hover
+    // above you, flash, and dive (bounce on them to pop them).
+    drill: { speed: 90, startDelay: 2, phaseLength: 15, trapEvery: [3.0, 2.3, 1.7], rivetSpeed: 230,
+      scrapFirst: 4, scrapEvery: [3.2, 2.5, 1.8], scrapCount: [1, 2, 3], scrapSpeeds: [170, 300, 240, 120, 360, 210], scrapUp: 520,
+      droneFirst: 7, droneEvery: [7, 5.5, 4.5], maxDrones: [1, 2, 3] },
     // World 3. Roams around the edge of the arena, can't be hurt until its fuel runs out,
     // throws logs that roll along the floor and stops to use its flamethrower. Then stomp it once.
-    // Saw blades fly across the arena from alternating walls (a blinking "!" warns where each comes from).
-    // sawHeights: how far above the floor each saw's bottom edge flies, in order
-    // (2 = jump it, 34 = stay down, 100 and 196 sweep the platforms).
-    // It also pops out buzz drones (saw-blade drones) that swoop at where you are, then fly back.
-    cutter: { speed: 215, intro: 1.5, fuelTime: 40, logEvery: 1.9, logRollSpeed: 200, flameEvery: 5, flameWarn: 0.7, flameTime: 1.1, flameLength: 3.5,
-      sawFirst: 3, sawEvery: 3.1, sawWarn: 0.8, sawSpeed: 340, sawHeights: [2, 34, 100, 2, 196, 34], buzzFirst: 6, buzzEvery: 6.5, maxBuzz: 2, buzzSpeed: 170 },
+    // Buzzsaw bullet hell: volleys of saw blades fly across the arena, one volley every sawEvery seconds
+    // (a blinking "!" warns where each saw comes from). sawVolleys lists the volleys in order: each is
+    // how far above the floor each saw's bottom edge flies (2 = jump it, 34 = stay down, 100 and 196
+    // sweep the platforms). The first saw of a volley comes from one wall, the second from the other,
+    // and the walls swap each volley. Every volley has a safe spot.
+    // It also keeps popping out buzz drones (saw-blade drones) that swoop at where you are, then fly back.
+    cutter: { speed: 215, intro: 1.5, fuelTime: 60, logEvery: 1.9, logRollSpeed: 200, flameEvery: 5, flameWarn: 0.7, flameTime: 1.1, flameLength: 3.5,
+      sawFirst: 2, sawEvery: 1.25, sawWarn: 0.7, sawSpeed: 360,
+      sawVolleys: [[2], [34, 196], [100], [2, 196], [34], [100, 196], [2], [34, 100]],
+      buzzFirst: 3, buzzEvery: 3.2, maxBuzz: 4, buzzSpeed: 180 },
     // World 4. Phase 1: wreck enough of his minions while dodging missiles.
     // Phase 2: he runs and hops around; stomp him 3 times. Die and the fight starts again from phase 1.
     // missileHeights: how far above the floor each missile flies, in order (22 = jump it, 58 = stay down,
@@ -358,6 +368,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       this.breakX = dc ? (dc.x - 3) * T() : level.width * T() - 4 * T();
       this.trapTimer = 3;
       this.traps = 0;
+      this.scrapTimer = BOSS_NUMBERS.drill.scrapFirst;
+      this.scraps = 0;
+      this.droneTimer = BOSS_NUMBERS.drill.droneFirst;
       if (world) world.scroll = { x: 0, speed: 0, max: level.width * T() - J.config.VIEW_WIDTH };
     },
     {
@@ -378,12 +391,30 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         // Traps, faster and nastier as the fight goes on.
         var phase = Math.min(2, Math.floor(this.elapsed / c.phaseLength));
         this.trapTimer -= dt;
-        glowFor(this, phase === 2 && (this.traps + 1) % 3 === 2 ? this.trapTimer : 9); // glows before a hot rivet
+        var rivetNext = phase === 2 && (this.traps + 1) % 3 === 2;
         if (this.trapTimer <= 0 && this.elapsed > c.startDelay) {
           this.trapTimer = c.trapEvery[phase];
           this.traps++;
           var kinds = [["spike"], ["spike", "vent"], ["spike", "vent", "rivet"]][phase];
           this.layTrap(world, kinds[this.traps % kinds.length]);
+        }
+        // Breaking down: pieces of scrap metal fly off it.
+        this.scrapTimer -= dt;
+        glowFor(this, Math.min(this.scrapTimer, rivetNext ? this.trapTimer : 9)); // glows before scrap or a hot rivet
+        if (this.scrapTimer <= 0) {
+          this.scrapTimer = c.scrapEvery[phase];
+          for (var i = 0; i < c.scrapCount[phase]; i++) {
+            var sp = c.scrapSpeeds[this.scraps++ % c.scrapSpeeds.length];
+            shoot(world, { x: this.x + 10, y: this.y + 20, w: 16, h: 14, vx: -sp, vy: -c.scrapUp, gravity: 1400, look: "scrap", life: 4 });
+          }
+        }
+        // Drill drones.
+        this.droneTimer -= dt;
+        if (this.droneTimer <= 0) {
+          this.droneTimer = c.droneEvery[phase];
+          if (countAlive(world, function (e) { return e.type === "drone"; }) < c.maxDrones[phase]) {
+            world.make("drone", this.x + this.w / 2 - 12, this.y - 20, { vx: -80, vy: -100, drill: true, h: 28 });
+          }
         }
         if (this.x + this.w >= this.breakX) {
           world.scroll.speed = 0;
@@ -535,19 +566,22 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         this.sawTimer -= dt;
         if (this.sawTimer <= 0) {
           this.sawTimer = c.sawEvery;
-          var up = c.sawHeights[this.saws % c.sawHeights.length];
+          var volley = c.sawVolleys[this.saws % c.sawVolleys.length];
           var fromRight = this.saws++ % 2 === 0;
           var size = 24;
-          shoot(world, {
-            x: fromRight ? this.maxX + this.w - size : this.minX,
-            y: floor - up - size,
-            w: size,
-            h: size,
-            vx: (fromRight ? -1 : 1) * c.sawSpeed,
-            look: "saw",
-            delay: c.sawWarn,
-            life: 5,
-          });
+          for (var i = 0; i < volley.length; i++) {
+            var right = i % 2 === 0 ? fromRight : !fromRight;
+            shoot(world, {
+              x: right ? this.maxX + this.w - size : this.minX,
+              y: floor - volley[i] - size,
+              w: size,
+              h: size,
+              vx: (right ? -1 : 1) * c.sawSpeed,
+              look: "saw",
+              delay: c.sawWarn,
+              life: 5,
+            });
+          }
         }
         if (!p || p.dead) return;
         this.buzzTimer -= dt;

@@ -146,13 +146,21 @@ test("CEO boss: drones can be bounced on, and sweeper minions walk out", () => {
   assert.ok(drone.onStomp(world, p) > 0);
 });
 
-test("The Machine: the screen scrolls, it lays track and traps, then breaks down at the data center", () => {
+test("The Machine: the screen scrolls, it lays track and traps, throws scrap, launches drill drones, then breaks down at the data center", () => {
   const world = bossWorld("2-4");
   const boss = world.boss;
   assert.equal(boss.look, "drill");
   const tracks = () => world.level.grid[boss.floorRow].filter((t) => t === "#").length;
   const tracksBefore = tracks();
-  run(world, bystander(world), 20);
+  let scrap = false,
+    drill = false;
+  run(world, bystander(world), 20, () => {
+    if (world.entities.some((e) => e.look === "scrap" && e.state === "alive")) scrap = true;
+    if (world.entities.some((e) => e.type === "drone" && e.drill && e.state === "alive")) drill = true;
+    return false;
+  });
+  assert.ok(scrap, "pieces of scrap metal fly off it");
+  assert.ok(drill, "it launches drill drones");
   assert.ok(world.scroll.x > 0, "the screen moves on its own");
   assert.ok(tracks() > tracksBefore, "it lays track over the gaps");
   assert.ok(boss.traps > 0, "it lays traps");
@@ -177,7 +185,7 @@ test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats 
   assert.ok(world.entities.some((e) => e.look === "log"), "it throws trees");
   assert.ok(boss.saws >= 2, "saw blades fly across the arena");
   assert.ok(world.entities.some((e) => e.type === "buzzbit" && e.fromBoss), "it pops out buzz drones");
-  run(world, bystander(world), 40, () => boss.state === "empty");
+  run(world, bystander(world), 60, () => boss.state === "empty");
   assert.equal(boss.state, "empty");
   assert.ok(!world.entities.some((e) => e.type === "buzzbit" && e.fromBoss && e.state === "alive"), "its drones drop when the fuel runs out");
   run(world, bystander(world), 2);
