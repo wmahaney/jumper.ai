@@ -291,6 +291,22 @@ test("Machine King: rolls along the floor firing missiles out of himself; enough
   assert.equal(world.bossDefeated, true);
 });
 
+test("Machine King: a blinking warning shows where each minion will drop in", () => {
+  const world = bossWorld("4-4");
+  const boss = world.boss;
+  let warnedAt = null,
+    spawnedAt = null;
+  run(world, bystander(world), 6, () => {
+    if (warnedAt === null && boss.minionWarnX != null) warnedAt = { x: boss.minionWarnX, t: world.time };
+    const m = world.entities.concat(world.pending).find((e) => e.minion);
+    if (m && spawnedAt === null) spawnedAt = { x: m.x + m.w / 2, t: world.time };
+    return spawnedAt !== null;
+  });
+  assert.ok(warnedAt && spawnedAt, "a minion dropped in after a warning");
+  assert.ok(spawnedAt.t - warnedAt.t >= 0.9, "the warning comes about a second early");
+  assert.ok(Math.abs(spawnedAt.x - warnedAt.x) < 2, "it drops in where the warning was");
+});
+
 test("The Network: climb to start phase 2, four switches start phase 3, 3 stomps on the core win", () => {
   const world = bossWorld("5-4");
   const boss = world.boss;
