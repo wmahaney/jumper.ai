@@ -2045,6 +2045,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("!", x + s / 2, y + s / 2 + 1);
+    } else if (type === "racespike") {
+      drawObject(ctx, "coin", x, y, s, 0);
+    } else if (type === "racetie") {
+      drawRailTie(ctx, x + s / 2, y + s / 2, s / 32, 0);
     } else if (type === "switch") {
       drawSwitch(ctx, x + 4 * (s / 32), y + s - 10 * (s / 32), s - 8 * (s / 32), 10 * (s / 32), false);
     } else if (type === "gputhrower") {
@@ -2429,6 +2433,21 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     var r = Math.abs(Math.sin(time * 30)) * 7 + 2;
     ctx.fillRect(x + 4 - r / 2, y + 1, r, 2);
     ctx.fillRect(x + w - 4 - r / 2, y + 1, r, 2);
+  }
+
+  // A wooden rail tie (worth 5 points in The Machine's race), centred on (cx, cy), with a soft glow.
+  function drawRailTie(ctx, cx, cy, k, time) {
+    ctx.fillStyle = "rgba(255, 214, 0, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 20 * k, 12 * k, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#6d4c41";
+    ctx.fillRect(cx - 14 * k, cy - 5 * k, 28 * k, 10 * k);
+    ctx.fillStyle = "#8d6e63"; // wood grain
+    ctx.fillRect(cx - 12 * k, cy - 3 * k, 24 * k, 2 * k);
+    ctx.fillStyle = "#ffd600"; // two golden spike heads
+    ctx.fillRect(cx - 9 * k, cy - 2 * k, 4 * k, 4 * k);
+    ctx.fillRect(cx + 5 * k, cy - 2 * k, 4 * k, 4 * k);
   }
 
   // The spinning drill bit under a drill drone (The Machine): a cone pointing down, with a turning spiral.
@@ -3069,6 +3088,20 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       }
     } else if (e.type === "oncoming") {
       drawOncomingTrain(ctx, e.x - vx, e.y - vy, e.w, e.h, e.cars, time);
+    } else if (e.type === "racepickup") {
+      // The Machine's race: rail spikes (1 point) and rail ties (5 points). A "+N" floats up when taken.
+      var pcx = e.x + e.w / 2 - vx,
+        pcy = e.y + e.h / 2 - vy;
+      if (e.state === "alive") {
+        if (e.kind === "tie") drawRailTie(ctx, pcx, pcy + Math.sin(time * 4 + e.x * 0.05) * 2, 1, time);
+        else drawObject(ctx, "coin", pcx - s / 2, pcy - s / 2, s, time);
+      } else if (e.state === "taken") {
+        ctx.fillStyle = "rgba(255, 235, 59, " + Math.min(1, e.timer * 3) + ")";
+        ctx.font = "bold 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("+" + e.points, pcx, pcy - 20 + e.timer * 30);
+      }
     } else if (e.type === "switch") {
       drawSwitch(ctx, e.x - vx, e.y - vy, e.w, e.h, e.state === "on");
     } else if (e.type === "gputhrower") {

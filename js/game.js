@@ -332,6 +332,13 @@
     var fixedY = boss && boss.cameraY ? boss.cameraY() : null;
     if (fixedY !== null && !state.ending) y = fixedY;
     x = lw <= VIEW_W ? (lw - VIEW_W) / 2 : Math.max(0, Math.min(x, lw - VIEW_W));
+    var split = splitScreen();
+    if (split) {
+      // The Machine's race: this camera is the bottom half, and stays inside John Henry's lane.
+      var vh = VIEW_H - SPLIT_TOP_H;
+      y = Math.max(split.laneTop, Math.min(p.y + p.h / 2 - vh / 2, lh - vh));
+      return { x: x, y: y };
+    }
     y = lh <= VIEW_H ? lh - VIEW_H : Math.max(0, Math.min(y, lh - VIEW_H));
     return { x: x, y: y };
   }
@@ -380,12 +387,77 @@
       return;
     }
     var shake = state.world.shake > 0 ? 4 : 0;
+    var split = splitScreen();
     var cam = {
       x: Math.round(state.camera.x + (Math.random() - 0.5) * shake),
       y: Math.round(state.camera.y + (Math.random() - 0.5) * shake),
       w: VIEW_W,
-      h: VIEW_H,
+      h: split ? VIEW_H - SPLIT_TOP_H : VIEW_H,
     };
+    if (split) {
+      // The Machine's race: The Machine's lane on top, John Henry's lane below.
+      var top = {
+        x: Math.round(Math.max(0, Math.min(state.level.width * T - VIEW_W, split.focusX - VIEW_W / 2))),
+        y: Math.round(split.topBottom - SPLIT_TOP_H),
+        w: VIEW_W,
+        h: SPLIT_TOP_H,
+      };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, VIEW_W, SPLIT_TOP_H);
+      ctx.clip();
+      drawScene(top);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(0, SPLIT_TOP_H);
+      ctx.beginPath();
+      ctx.rect(0, 0, VIEW_W, cam.h);
+      ctx.clip();
+      drawScene(cam);
+      ctx.restore();
+      drawSplitBar(split);
+    } else {
+      drawScene(cam);
+    }
+    if (state.impactFlash > 0) {
+      ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.85, state.impactFlash * 3) + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    if (state.dying > 0) {
+      ctx.fillStyle = "rgba(255, 0, 0, " + (0.25 * state.dying) / DEATH_PAUSE + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    drawHud();
+    if (debug) drawDebug(cam);
+  }
+
+  // ---------- Split screen (The Machine's race) ----------
+  var SPLIT_TOP_H = 230; // pixels of screen for The Machine's lane (John Henry gets the rest)
+
+  function splitScreen() {
+    var boss = state && state.world && state.world.boss;
+    return boss && boss.splitScreen ? boss.splitScreen() : null;
+  }
+
+  // The band between the two halves: who's in which lane, and the score and time.
+  function drawSplitBar(split) {
+    var race = state.world.race;
+    var boss = state.world.boss;
+    ctx.fillStyle = "#1b0f0a";
+    ctx.fillRect(0, SPLIT_TOP_H - 3, VIEW_W, 6);
+    ctx.font = "bold 14px sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(8, SPLIT_TOP_H - 26, 250, 20);
+    ctx.fillRect(8, SPLIT_TOP_H + 6, 250, 20);
+    ctx.fillStyle = "#ffab91";
+    ctx.textAlign = "left";
+    ctx.fillText("THE MACHINE  ·  line " + Math.round(boss.raceFraction() * 100) + "% laid", 14, SPLIT_TOP_H - 16);
+    ctx.fillStyle = "#fff59d";
+    ctx.fillText("JOHN HENRY  ·  " + (race ? race.score : 0) + " / " + (race ? race.target : 0) + " points", 14, SPLIT_TOP_H + 16);
+  }
+
+  function drawScene(cam) {
     J.render.drawLevel(ctx, state.world.level, cam, 1, { grid: debug, time: state.time });
 
     state.level.objects.forEach(function (o, i) {
@@ -402,16 +474,6 @@
     if (!state.player.dead) J.render.drawPlayer(ctx, state.player, cam, state.spawnPop / 0.25);
     J.render.drawParticles(ctx, state.particles, cam);
     if (state.world.dark > 0.01) J.render.drawDarkness(ctx, state.world, state.player, cam, state.time);
-    if (state.impactFlash > 0) {
-      ctx.fillStyle = "rgba(255, 255, 255, " + Math.min(0.85, state.impactFlash * 3) + ")";
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    }
-    if (state.dying > 0) {
-      ctx.fillStyle = "rgba(255, 0, 0, " + (0.25 * state.dying) / DEATH_PAUSE + ")";
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    }
-    drawHud();
-    if (debug) drawDebug(cam);
   }
 
   function drawHud() {
