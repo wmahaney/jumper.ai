@@ -51,6 +51,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     hopper: { range: 9, wait: 0.6, hopX: 170, hopY: 540, bounce: 620 },
     // Ram bot: patrols slowly; when it sees you on its level it stops, flashes, then charges.
     ramBot: { speed: 45, sight: 7, warnTime: 0.5, chargeSpeed: 360, chargeTime: 1.4, restTime: 0.9 },
+    // Rail spike drone: flies straight across at one height after a "!" at the screen edge (js/enemies/spikedrone.js).
+    spikeDrone: { speed: 300, warnTime: 1.0, life: 8, bounce: 700, wakeRange: 12 },
     // Turret: a block that fires a bolt the way it points, glowing just before each shot.
     turret: { every: 2.2, warnTime: 0.5, range: 14, boltSpeed: 280 },
   };
@@ -76,6 +78,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   //   rolls       it lands and rolls along the floor (logs, shockwaves)
   //   passThrough it flies through blocks (energy orbs)
   //   delay       seconds of blinking warning before it starts moving (missiles)
+//   harmless    just for show (bits flying off a boss): never hurts
+//   markY       the floor it will land on: a red target shows there during the warning (scrap)
 //   homing      turns toward John Henry (radians a second) for homingTime seconds (needs angle and speed)
   function Shot() {
     this.type = "shot";
@@ -138,7 +142,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     return null;
   };
   Shot.prototype.hurts = function (p) {
-    if (this.state !== "alive" || this.delay > 0) return false;
+    if (this.state !== "alive" || this.delay > 0 || this.harmless) return false;
     return overlaps(p, { x: this.x + 2, y: this.y + 2, w: this.w - 4, h: this.h - 4 });
   };
 

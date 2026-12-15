@@ -63,6 +63,7 @@ Jumper.objectTypes = {
   lavafish: { name: "Lava fish", obstacle: true }, // put it on a lava block: it leaps straight up every few seconds
   hopper: { name: "Hopper", obstacle: true }, // springs toward you in hops; stomp it
   rambot: { name: "Ram bot", obstacle: true }, // charges when it sees you; jump it or stomp it
+  spikedrone: { name: "Rail spike drone", obstacle: true }, // flies straight right to left at its height after a "!" at the screen edge; stomp it
   turret: { name: "Turret", obstacle: true, hasDir: true }, // fires bolts the way it points; glows before each shot
   fallingtree: { name: "Falling tree", obstacle: true, hasDir: true }, // topples left or right when you get close; then it's a log
   gear: { name: "Gear", obstacle: true, hasPath: true, w: 2, h: 2 }, // a huge spinning cog: touching it kills outright. Can move along a path

@@ -218,15 +218,31 @@ test("The Machine: a split-screen race; collect enough rail spikes and ties befo
   };
   const x0 = boss.x;
   let scrap = false,
-    drill = false;
+    marked = false,
+    brokeOff = false,
+    drillWarned = false,
+    drill = false,
+    spikeWarned = false,
+    spikeFlew = false;
+  const wear0 = boss.wear();
   run(world, john(), 12, () => {
     if (world.entities.some((e) => e.look === "scrap" && e.y >= split.laneTop)) scrap = true;
+    if (world.entities.some((e) => e.look === "scrap" && e.delay > 0 && e.markY > split.laneTop)) marked = true;
+    if (world.entities.some((e) => e.look === "scrap" && e.harmless && e.y < split.topBottom)) brokeOff = true;
+    if (boss.droneWarnX != null && !world.entities.some((e) => e.type === "drone")) drillWarned = true;
     if (world.entities.some((e) => e.type === "drone" && e.drill)) drill = true;
+    if (world.entities.some((e) => e.type === "spikedrone" && e.state === "warn")) spikeWarned = true;
+    if (world.entities.some((e) => e.type === "spikedrone" && e.state === "fly")) spikeFlew = true;
     return false;
   });
   assert.ok(boss.x > x0, "The Machine drives along its lane");
   assert.ok(scrap, "scrap metal falls into John Henry's lane");
+  assert.ok(marked, "a red target shows where each piece of scrap will land");
+  assert.ok(brokeOff, "up top, a piece breaks off The Machine each time");
+  assert.ok(drillWarned, "a '!' shows before each drill drone comes in");
   assert.ok(drill, "it launches drill drones");
+  assert.ok(spikeWarned && spikeFlew, "rail spike drones warn, then fly across");
+  assert.ok(boss.wear() > wear0, "The Machine wears down as the race goes on");
   // Picking things up scores points.
   const tie = pickups.find((e) => e.kind === "tie");
   const before = world.race.score;
@@ -243,6 +259,24 @@ test("The Machine: a split-screen race; collect enough rail spikes and ties befo
   world.race.score = c.target;
   world.update(DT, john());
   assert.equal(world.bossDefeated, true);
+});
+
+test("Rail spike drone: a '!' first, then it flies straight across at one height; stomp it", () => {
+  const world = bossWorld("2-4");
+  const p = J.physics.createPlayer(40 * T, 0);
+  p.y = 27 * T - p.h;
+  const d = world.make("spikedrone", p.x + 16 * T, p.y + 10, { dir: -1, ahead: 16 * T });
+  assert.equal(d.state, "warn");
+  assert.ok(!d.hurts({ x: d.x, y: d.y, w: d.w, h: d.h }), "harmless while it warns");
+  const y0 = d.y;
+  for (let i = 0; i < 90; i++) d.update(DT, { player: p, level: world.level, kills: 0 });
+  assert.equal(d.state, "fly");
+  assert.ok(d.x < p.x + 16 * T, "it flies left");
+  assert.equal(d.y, y0, "at one height");
+  const top = { x: d.x + 8, y: d.y - 40, w: 20, h: 40 };
+  assert.ok(d.canBeStomped(top));
+  assert.ok(d.onStomp({ kills: 0 }) > 0, "a bounce");
+  assert.equal(d.state, "falling");
 });
 
 test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats it", () => {

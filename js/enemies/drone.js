@@ -66,7 +66,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       }
       if (this.modeTimer <= 0 && target) {
         this.mode = "warn";
-        this.modeTimer = c.warnTime;
+        this.modeTimer = this.warnTime || c.warnTime; // drill drones (The Machine) warn a little longer
         this.diveX = target.x;
         this.diveY = target.y;
       }
