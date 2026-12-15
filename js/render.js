@@ -2080,6 +2080,8 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fillRect(x + s * 0.42, y + s * 0.58, s * 0.16, s * 0.16);
     } else if (type === "buzzbit") {
       drawBuzzBit(ctx, x + s * 0.06, y, s * 0.88, s, 0, false);
+    } else if (type === "spikedrone") {
+      drawSpikeDrone(ctx, x + s * 0.05, y + s * 0.3, s * 0.9, s * 0.4, -1, 0, false);
     } else if (type === "skydrone" || type === "lavafish" || type === "hopper" || type === "rambot" || type === "turret") {
       ctx.save();
       ctx.translate(x, y);
@@ -2282,23 +2284,110 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
 
   // World 2: The Machine. The steam drill from the old John Henry story, back for a rematch:
   // a boiler on treads with a smokestack and a big spinning drill bit out front.
+  // How worn out The Machine is right now (0 to 1), set just before it is drawn.
+  var drillWear = 0;
+
+  // The Machine wearing down during its race (drawn on top of it, in screen pixels): black smoke
+  // that thickens, sparks, bolts and plates popping off and tumbling behind it.
+  function drawDrillWear(ctx, x, y, w, h, wear, time) {
+    if (wear <= 0.05) return;
+    var k = w / 60;
+    // smoke from the stack: more puffs, darker, as it wears down
+    var puffs = 1 + Math.floor(wear * 5);
+    for (var i = 0; i < puffs; i++) {
+      var t = (time * 0.9 + i / puffs) % 1;
+      var shade = Math.round(160 - 120 * wear);
+      ctx.fillStyle = "rgba(" + shade + "," + shade + "," + shade + "," + (0.55 * (1 - t)) + ")";
+      ctx.beginPath();
+      ctx.arc(x + 12 * k - t * 40 * k + Math.sin(i * 7 + time * 2) * 4 * k, y + 2 * k - t * 50 * k, (5 + t * 12 * wear) * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // sparks from the boiler seams
+    if (wear > 0.25) {
+      var sparks = Math.floor(wear * 8);
+      for (var s2 = 0; s2 < sparks; s2++) {
+        var st = (time * 2.3 + s2 * 0.37) % 1;
+        var sx = x + (10 + ((s2 * 13) % 30)) * k,
+          sy = y + (26 + ((s2 * 7) % 18)) * k;
+        ctx.fillStyle = st < 0.5 ? "#ffeb3b" : "#ff9100";
+        ctx.fillRect(sx - st * 18 * k * (s2 % 2 ? 1 : -1), sy - st * 14 * k + st * st * 30 * k, 2.5 * k, 2.5 * k);
+      }
+    }
+    // loose parts falling off behind it and tumbling away
+    if (wear > 0.4) {
+      var parts = 1 + Math.floor((wear - 0.4) * 6);
+      for (var b = 0; b < parts; b++) {
+        var bt = (time * 0.7 + b * 0.43) % 1;
+        var bx = x - bt * 50 * k + b * 6 * k,
+          by = y + 30 * k + bt * bt * 34 * k;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(bt * 9 + b);
+        ctx.fillStyle = b % 2 ? "#8d6e63" : "#78909c";
+        ctx.fillRect(-3 * k, -2 * k, b % 2 ? 7 * k : 4 * k, b % 2 ? 3 * k : 4 * k);
+        ctx.restore();
+      }
+    }
+  }
+
   function drawSteamDrill(ctx, state, angry, time) {
+    var wear = drillWear;
+    // shaking and rattling, harder as it wears down
+    if (wear > 0.15) ctx.translate(Math.sin(time * 47) * wear * 1.6, Math.sin(time * 31) * wear * 1.2);
     treads(ctx);
     ctx.fillStyle = "#5d4037"; // boiler
     ctx.fillRect(2, 22, 40, 26);
     ctx.fillStyle = "#8d6e63";
-    for (var b = 0; b < 4; b++) ctx.fillRect(4 + b * 10, 22, 2, 26); // bands
-    ctx.fillStyle = "#3e2723"; // smokestack
-    ctx.fillRect(8, 6, 8, 16);
-    ctx.fillRect(6, 4, 12, 4);
+    // bands: they snap off one by one as it wears down
+    var bandsLeft = 4 - Math.floor(wear * 4.5);
+    for (var b = 0; b < 4; b++) if (b < bandsLeft) ctx.fillRect(4 + b * 10, 22, 2, 26);
+    if (wear > 0.3) {
+      // cracks in the boiler
+      ctx.strokeStyle = "#1b0f0a";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(14, 24);
+      ctx.lineTo(18, 31);
+      ctx.lineTo(15, 37);
+      if (wear > 0.6) {
+        ctx.moveTo(32, 23);
+        ctx.lineTo(29, 30);
+        ctx.lineTo(34, 34);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    if (wear > 0.5) {
+      // a side plate hanging loose, swinging
+      ctx.save();
+      ctx.translate(4, 30);
+      ctx.rotate(0.5 + Math.sin(time * 6) * 0.3);
+      ctx.fillStyle = "#6d4c41";
+      ctx.fillRect(-2, 0, 10, 12);
+      ctx.restore();
+    }
+    ctx.fillStyle = "#3e2723"; // smokestack (bent once it is badly worn)
+    if (wear > 0.7) {
+      ctx.save();
+      ctx.translate(12, 22);
+      ctx.rotate(-0.25);
+      ctx.fillRect(-4, -16, 8, 16);
+      ctx.fillRect(-6, -18, 12, 4);
+      ctx.restore();
+    } else {
+      ctx.fillRect(8, 6, 8, 16);
+      ctx.fillRect(6, 4, 12, 4);
+    }
     ctx.fillStyle = "rgba(200,200,200,0.5)"; // steam puff
     ctx.beginPath();
     ctx.arc(12 + Math.sin(time * 3) * 3, 0 - ((time * 25) % 12), 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = angry ? "#ff6d00" : "#ffb74d"; // firebox glow
+    // firebox glow: it sputters as it wears down
+    var sputter = wear > 0.35 && Math.sin(time * 23) + Math.sin(time * 9) > 2 - wear * 1.6;
+    ctx.fillStyle = sputter ? "#3e2723" : angry || wear > 0.6 ? "#ff6d00" : "#ffb74d";
     ctx.fillRect(22, 36, 12, 6);
-    ctx.fillStyle = "#9e9e9e"; // drill bit, spinning
-    var spin = Math.floor(time * (angry ? 30 : 12)) % 2;
+    ctx.fillStyle = "#9e9e9e"; // drill bit, spinning (slower, and stuttering, as it wears down)
+    var spin = Math.floor(time * (angry ? 30 : 12) * (1 - 0.55 * wear)) % 2;
     ctx.beginPath();
     ctx.moveTo(42, 24);
     ctx.lineTo(62, 35);
@@ -2435,6 +2524,45 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.fillRect(x + w - 4 - r / 2, y + 1, r, 2);
   }
 
+  // The rail spike drone: a giant railroad spike flying point first, with a little rotor on top
+  // and a thruster flame at its head end. dir -1 flies left. tumbling: knocked out of the air.
+  function drawSpikeDrone(ctx, x, y, w, h, dir, time, tumbling) {
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    if (tumbling) ctx.rotate(time * 10);
+    ctx.scale(dir < 0 ? -1 : 1, 1); // drawn flying right, mirrored when flying left
+    var hw = w / 2;
+    if (!tumbling) {
+      ctx.fillStyle = Math.floor(time * 24) % 2 ? "#ffab00" : "#ff6d00"; // thruster flame
+      ctx.beginPath();
+      ctx.moveTo(-hw - 2, -4);
+      ctx.lineTo(-hw - 12 - Math.sin(time * 40) * 3, 0);
+      ctx.lineTo(-hw - 2, 4);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#455a64"; // the spike's flat head (its back end)
+    ctx.fillRect(-hw, -h / 2, 7, h);
+    ctx.fillStyle = "#90a4ae"; // square shaft
+    ctx.fillRect(-hw + 7, -4, w - 19, 8);
+    ctx.fillStyle = "#b0bec5";
+    ctx.fillRect(-hw + 7, -4, w - 19, 2);
+    ctx.fillStyle = "#cfd8dc"; // chisel point
+    ctx.beginPath();
+    ctx.moveTo(hw - 12, -4);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(hw - 12, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#263238"; // rotor mast and hub
+    ctx.fillRect(-3, -h / 2 - 2, 4, 6);
+    ctx.fillStyle = "#ff1744"; // red eye on the hub
+    ctx.fillRect(-2, -1, 3, 2);
+    ctx.fillStyle = "#b0bec5"; // spinning rotor
+    var r = Math.abs(Math.sin(time * 30)) * 10 + 3;
+    ctx.fillRect(-1 - r, -h / 2 - 4, r * 2, 2);
+    ctx.restore();
+  }
+
   // A wooden rail tie (worth 5 points in The Machine's race), centred on (cx, cy), with a soft glow.
   function drawRailTie(ctx, cx, cy, k, time) {
     ctx.fillStyle = "rgba(255, 214, 0, 0.22)";
@@ -2474,10 +2602,45 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     ctx.lineWidth = 1;
   }
 
+  // Where a falling shot (The Machine's scrap) will land. While it waits: a dashed red line down
+  // from the "!" and a pulsing red target on the floor. While it falls: a dark shadow that grows
+  // as it gets close.
+  function drawLandingMark(ctx, e, view, time) {
+    var cx = e.x + e.w / 2 - view.x,
+      gy = e.markY - view.y;
+    if (e.delay > 0) {
+      var pulse = 0.5 + 0.5 * Math.sin(time * 14);
+      ctx.strokeStyle = "rgba(255, 23, 68, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -time * 40;
+      ctx.beginPath();
+      ctx.moveTo(cx, Math.max(30, e.y - view.y + e.h + 4));
+      ctx.lineTo(cx, gy - 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(255, 23, 68, " + (0.55 + 0.45 * pulse) + ")";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(cx, gy - 2, 14 + 4 * pulse, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      return;
+    }
+    var dist = Math.max(0, e.markY - (e.y + e.h));
+    if (dist <= 0) return;
+    var near = Math.max(0, 1 - dist / 260);
+    ctx.fillStyle = "rgba(0, 0, 0, " + (0.15 + 0.35 * near) + ")";
+    ctx.beginPath();
+    ctx.ellipse(cx, gy - 2, 6 + 10 * near, 3 + 2 * near, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Everything that gets thrown or fired. look: bolt, rivet, log, missile, gpu, wave, orb, saw, scrap
   function drawShot(ctx, e, view, time) {
     var x = e.x - view.x,
       y = e.y - view.y;
+    if (e.markY != null) drawLandingMark(ctx, e, view, time);
     if (e.delay > 0) {
       // warning: a blinking "!" where it will come from
       if (Math.floor(time * 8) % 2) return;
@@ -2485,7 +2648,9 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.font = "bold 22px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("!", x + e.w / 2, y + e.h / 2);
+      // A falling one (scrap) keeps its "!" on screen even when it starts above the view.
+      var wy = e.markY != null && view.h ? Math.max(18, Math.min(view.h - 18, y + e.h / 2)) : y + e.h / 2;
+      ctx.fillText("!", x + e.w / 2, wy);
       return;
     }
     if (e.look === "log") {
@@ -2798,7 +2963,25 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (e.look === "cutter" && e.flame > 0) st = "windup";
     if (e.look === "king" && e.phase === 1 && st !== "broken") st = "idle";
     if (e.look === "cutter" && e.state === "empty") st = "dizzy";
+    drillWear = e.look === "drill" && e.wear ? e.wear() : 0;
     drawBoss(ctx, x, y, e.w, e.h, e.facing, e.look, st, flash, time);
+    if (e.look === "drill" && st !== "broken") drawDrillWear(ctx, x, y, e.w, e.h, drillWear, time);
+    if (e.look === "drill" && e.droneWarnX != null && Math.floor(time * 8) % 2) {
+      // a drill drone is about to fly in here
+      var dx = e.droneWarnX - view.x,
+        dy = Math.max(26, Math.min((view.h || 540) - 26, e.droneWarnY - view.y)); // kept on screen
+      ctx.fillStyle = "#ff1744";
+      ctx.font = "bold 28px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", dx, dy);
+      ctx.strokeStyle = "#ff1744";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
     if (e.look === "ceo" && e.minionWarnX !== null && e.minionWarnX !== undefined && Math.floor(time * 8) % 2) {
       // a sweeper bot is about to come out here
       ctx.fillStyle = "#ff1744";
@@ -3068,11 +3251,30 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     } else if (e.type === "drone") {
       if (e.state !== "gone") drawDrone(ctx, e.x - vx, e.y - vy, e.w, e.drill ? 16 : e.h, time, e.state === "popped");
       if (e.drill && e.state === "alive") drawDrillBit(ctx, e.x - vx + e.w / 2, e.y - vy + 14, e.h - 14, time);
-      if (e.state === "alive" && e.mode === "warn" && Math.floor(time * 16) % 2) {
-        // about to dive: it flashes
-        ctx.strokeStyle = "#ff1744";
+      if (e.state === "alive" && e.mode === "warn") {
+        // about to dive: a red crosshair where it will dive, joined to it by a dashed line
+        var tx = e.diveX - vx,
+          ty = e.diveY - vy;
+        ctx.strokeStyle = "rgba(255, 23, 68, 0.6)";
         ctx.lineWidth = 2;
-        ctx.strokeRect(e.x - vx - 3, e.y - vy - 3, e.w + 6, e.h + 6);
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(e.x - vx + e.w / 2, e.y - vy + e.h / 2);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "#ff1744";
+        ctx.beginPath();
+        ctx.arc(tx, ty, 9, 0, Math.PI * 2);
+        ctx.moveTo(tx - 14, ty);
+        ctx.lineTo(tx + 14, ty);
+        ctx.moveTo(tx, ty - 14);
+        ctx.lineTo(tx, ty + 14);
+        ctx.stroke();
+        if (Math.floor(time * 16) % 2) {
+          // and it flashes
+          ctx.strokeRect(e.x - vx - 3, e.y - vy - 3, e.w + 6, e.h + 6);
+        }
         ctx.lineWidth = 1;
       }
     } else if (e.type === "tentacle") {
@@ -3114,6 +3316,35 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       if (e.state !== "gone") drawStomper(ctx, e.x - vx, e.y - vy, e.w, e.h, time, e.squat, e.state === "squashed");
     } else if (e.type === "fallingtree") {
       drawFallingTree(ctx, e.pivotX - vx, e.baseY - vy, e.length, e.angle, e.dirX, e.state, time);
+    } else if (e.type === "spikedrone") {
+      if (e.state === "warn") {
+        // a blinking "!" at the edge of the screen, at the height it will fly in at
+        if (Math.floor(time * 8) % 2) {
+          var wy = e.y - vy + e.h / 2;
+          var wx = e.dir < 0 ? view.w - 26 : 26;
+          ctx.fillStyle = "rgba(20, 10, 20, 0.75)"; // a dark backing so it stands out from pickups
+          ctx.beginPath();
+          ctx.arc(wx, wy, 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ff1744";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.lineWidth = 1;
+          ctx.fillStyle = "#ff1744";
+          ctx.font = "bold 28px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", wx, wy);
+          ctx.beginPath(); // an arrow pointing the way it will fly
+          ctx.moveTo(wx + e.dir * 26, wy);
+          ctx.lineTo(wx + e.dir * 14, wy - 8);
+          ctx.lineTo(wx + e.dir * 14, wy + 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (e.state === "fly" || e.state === "falling") {
+        drawSpikeDrone(ctx, e.x - vx, e.y - vy, e.w, e.h, e.dir, time, e.state === "falling");
+      }
     } else if (e.type === "buzzbit") {
       if (e.state !== "gone") drawBuzzBit(ctx, e.x - vx, e.y - vy, e.w, e.h, time, e.state === "falling");
     } else if (e.type === "gear") {
@@ -3390,7 +3621,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       var ex = e.x - view.x,
         ey = e.y - view.y;
       if (ex < -60 || ex > view.w + 60 || ey < -60 || ey > view.h + 60) return;
-      if (e.type === "enemy" || e.type === "servitor" || e.type === "gputhrower" || e.type === "spikethrower" || e.type === "hammerthrower" || e.type === "stomper" || e.type === "buzzbit" || e.type === "drone") {
+      if (e.type === "enemy" || e.type === "servitor" || e.type === "gputhrower" || e.type === "spikethrower" || e.type === "hammerthrower" || e.type === "stomper" || e.type === "buzzbit" || e.type === "drone" || e.type === "spikedrone") {
         ctx.fillStyle = "rgba(255, 30, 60, " + d + ")";
         ctx.fillRect(ex + e.w / 2 - 4, ey + 8, 8, 3);
       } else if (e.type === "firebar") {
@@ -3521,6 +3752,92 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     });
   }
 
+  // The crowd in The Machine's race: rail workers and townsfolk behind John Henry's lane, cheering
+  // him on. Drawn in the background (dim, behind the tiles, pickups and hazards) and scrolling a bit
+  // slower than the lane. crowd: { floorY, cheer (seconds of a big cheer left), hype (0..1 how close
+  // he is to winning), won }.
+  function drawCrowd(ctx, view, crowd, time) {
+    var floor = crowd.floorY - view.y;
+    var par = 0.6; // parallax: they're further back
+    var gap = 34;
+    var start = Math.floor((view.x * par) / gap) - 1;
+    var excite = Math.min(1, (crowd.won ? 1 : 0) + Math.min(1, crowd.cheer) + crowd.hype * 0.6);
+    var skins = ["#5d4037", "#8d5524", "#c68642", "#3e2723", "#a1665e", "#e0ac69"];
+    var shirts = ["#6a1b9a", "#1565c0", "#2e7d32", "#c62828", "#ef6c00", "#455a64", "#8d6e63", "#00838f"];
+    ctx.save();
+    ctx.globalAlpha = 0.38; // dim, so John Henry, pickups and hazards stand out in front
+    for (var i = start; i * gap - view.x * par < view.w + gap; i++) {
+      var hsh = Math.abs((i * 2654435761) % 1000);
+      var x = i * gap - view.x * par + (hsh % 10);
+      var row = hsh % 3 === 0 ? 1 : 0; // a second row, a little higher and smaller, behind
+      var k = row ? 0.82 : 1;
+      var bx = x + (row ? gap / 2 : 0);
+      var phase = (hsh % 97) / 15;
+      // everyone bobs a little; when they cheer they jump and wave
+      var jump = Math.max(0, Math.sin(time * (6 + (hsh % 4)) + phase)) * (2 + 10 * excite) * k;
+      var baseY = floor - (row ? 10 : 0) - jump;
+      var h = (38 + (hsh % 9)) * k;
+      ctx.fillStyle = shirts[hsh % shirts.length];
+      ctx.fillRect(bx - 6 * k, baseY - h * 0.62, 12 * k, h * 0.38); // body
+      ctx.fillStyle = "#3e2723";
+      ctx.fillRect(bx - 5 * k, baseY - h * 0.25, 4 * k, h * 0.25); // legs
+      ctx.fillRect(bx + 1 * k, baseY - h * 0.25, 4 * k, h * 0.25);
+      var skin = skins[hsh % skins.length];
+      ctx.fillStyle = skin;
+      ctx.beginPath(); // head
+      ctx.arc(bx, baseY - h * 0.72, 5.5 * k, 0, Math.PI * 2);
+      ctx.fill();
+      // arms: down at their sides when calm, waving overhead when cheering
+      var up = excite > 0.25 || hsh % 5 === 0;
+      ctx.strokeStyle = skin;
+      ctx.lineWidth = 3 * k;
+      ctx.beginPath();
+      var sy = baseY - h * 0.58;
+      if (up) {
+        var wave = Math.sin(time * 9 + phase) * 4 * k;
+        ctx.moveTo(bx - 6 * k, sy);
+        ctx.lineTo(bx - 10 * k + wave, sy - 14 * k);
+        ctx.moveTo(bx + 6 * k, sy);
+        ctx.lineTo(bx + 10 * k - wave, sy - 14 * k);
+      } else {
+        ctx.moveTo(bx - 6 * k, sy);
+        ctx.lineTo(bx - 8 * k, sy + 12 * k);
+        ctx.moveTo(bx + 6 * k, sy);
+        ctx.lineTo(bx + 8 * k, sy + 12 * k);
+      }
+      ctx.stroke();
+      // some wear hats; in a big cheer they throw them in the air
+      if (hsh % 3 !== 2) {
+        var hatUp = excite > 0.7 && hsh % 2 === 0 ? Math.abs(Math.sin(time * 3 + phase)) * 26 * k : 0;
+        ctx.fillStyle = hsh % 2 ? "#212121" : "#6d4c41";
+        var hy = baseY - h * 0.72 - 5 * k - hatUp;
+        ctx.fillRect(bx - 7 * k, hy, 14 * k, 2.5 * k);
+        ctx.fillRect(bx - 4 * k, hy - 5 * k, 8 * k, 5 * k);
+      }
+      // and a few wave little flags
+      if (hsh % 7 === 0 && up) {
+        ctx.fillStyle = "#ffd600";
+        ctx.fillRect(bx + 10 * k, sy - 22 * k, 8 * k, 5 * k);
+      }
+    }
+    ctx.lineWidth = 1;
+    ctx.restore();
+    // a big cheer: little "HOORAY!" shouts pop up over the crowd
+    if (crowd.cheer > 0.5 || crowd.won) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = "#fff59d";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      var words = ["HOORAY!", "GO JOHN!", "YEAH!"];
+      for (var w = 0; w < 3; w++) {
+        var wx = ((w * 331 + Math.floor(time * 2) * 97) % (view.w - 120)) + 60;
+        ctx.fillText(words[w], wx, floor - 70 - (w % 2) * 18);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawLevel(ctx, level, view, scale, options) {
     options = options || {};
     var T = Jumper.config.TILE_SIZE;
@@ -3533,6 +3850,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fillStyle = th.sky[Math.floor(th.sky.length / 2)];
       ctx.fillRect(0, 0, view.w * scale, view.h * scale);
     }
+    if (options.crowd && options.crowd.floorY && scale === 1) drawCrowd(ctx, view, options.crowd, options.time || 0);
     palette = Object.assign({}, STYLE.tiles, themeStyle(level.theme).tiles, level.train ? { B: TRAIN_STYLE.B } : {});
     if (level.train) drawRailBed(ctx, level, view, scale, options.time || 0);
 

@@ -406,14 +406,16 @@
       ctx.beginPath();
       ctx.rect(0, 0, VIEW_W, SPLIT_TOP_H);
       ctx.clip();
-      drawScene(top);
+      drawScene(top, null);
       ctx.restore();
       ctx.save();
       ctx.translate(0, SPLIT_TOP_H);
       ctx.beginPath();
       ctx.rect(0, 0, VIEW_W, cam.h);
       ctx.clip();
-      drawScene(cam);
+      // John Henry's lane has a cheering crowd in the background.
+      var race = state.world.race;
+      drawScene(cam, { floorY: split.laneFloor, cheer: race ? race.cheer || 0 : 0, hype: race ? race.score / race.target : 0, won: state.world.bossDefeated });
       ctx.restore();
       drawSplitBar(split);
     } else {
@@ -457,8 +459,8 @@
     ctx.fillText("JOHN HENRY  ·  " + (race ? race.score : 0) + " / " + (race ? race.target : 0) + " points", 14, SPLIT_TOP_H + 16);
   }
 
-  function drawScene(cam) {
-    J.render.drawLevel(ctx, state.world.level, cam, 1, { grid: debug, time: state.time });
+  function drawScene(cam, crowd) {
+    J.render.drawLevel(ctx, state.world.level, cam, 1, { grid: debug, time: state.time, crowd: crowd });
 
     state.level.objects.forEach(function (o, i) {
       if (o.type === "spawn" || !J.objectTypes[o.type] || J.objectTypes[o.type].obstacle) return;

@@ -34,7 +34,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // Run out of time and the race starts over. Along the way The Machine drops pieces of scrap metal
     // into your lane (a "!" blinks on the ceiling first) and sends drill drones after you.
     drill: { timeLimit: 35, target: 100, spikePoints: 1, tiePoints: 5, startDelay: 1.5,
-      scrapFirst: 3, scrapEvery: 2.0, scrapWarn: 0.8, scrapAhead: [5, 8, 3, 10, 6],
+      scrapFirst: 3, scrapEvery: 2.0, scrapEveryWorn: 1.5, scrapWarn: 1.1, scrapAhead: [5, 8, 3, 10, 6],
+      droneWarn: 1.0, droneDiveWarn: 0.8,
+      // Rail spike drones fly straight at John Henry's height from the right (a "!" first).
+      spikeFirst: 7, spikeEvery: 4.5, spikeAhead: 16,
       droneFirst: 6, droneEvery: 6, maxDrones: 2 },
     // World 3. Roams around the edge of the arena, can't be hurt until its fuel runs out,
     // throws logs that roll along the floor and stops to use its flamethrower. Then stomp it once.
@@ -392,9 +395,17 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       while (row < level.height - 1 && J.physics.isSolidTile(level, Math.floor((this.x + this.w / 2) / T()), row)) row++;
       this.laneTop = row * T(); // the top of John Henry's lane (its ceiling's underside)
       this.topCamBottom = (this.floorRow + 1) * T(); // the top half of the screen shows down to here
+      // John Henry's floor (where the cheering crowd stands, in the background).
+      var fr = row;
+      while (fr < level.height - 1 && !J.physics.isSolidTile(level, Math.floor((this.x + this.w / 2) / T()), fr)) fr++;
+      this.laneFloor = fr * T();
       this.scrapTimer = c.scrapFirst;
       this.scraps = 0;
       this.droneTimer = c.droneFirst;
+      this.spikeTimer = c.spikeFirst;
+      this.droneWarnT = 0; // >0 while a "!" shows where the next drill drone will come in
+      this.droneWarnX = null;
+      this.droneWarnY = null;
       this.timeUp = false;
       if (world) world.race = { score: 0, target: c.target };
     },
@@ -404,13 +415,22 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         var c = BOSS_NUMBERS.drill;
         return Math.max(0, Math.min(1, (this.elapsed - c.startDelay) / c.timeLimit));
       },
+      // How worn out The Machine looks (0 brand new, 1 about to fall apart). It wears down as time
+      // passes and as John Henry pulls ahead, whichever is further along, so it is close to falling
+      // apart by the time he wins. The renderer adds smoke, sparks, shaking and loose parts.
+      wear: function () {
+        if (this.state === "broken") return 1;
+        var race = this.world && this.world.race;
+        var lead = race ? race.score / race.target : 0;
+        return Math.max(0, Math.min(1, Math.max(this.raceFraction(), lead)));
+      },
       timeLeft: function () {
         var c = BOSS_NUMBERS.drill;
         return Math.max(0, c.timeLimit - Math.max(0, this.elapsed - c.startDelay));
       },
       // Split screen: what the top half (The Machine) and the bottom half (John Henry) show.
       splitScreen: function () {
-        return { topBottom: this.topCamBottom, laneTop: this.laneTop, focusX: this.x + this.w / 2 };
+        return { topBottom: this.topCamBottom, laneTop: this.laneTop, laneFloor: this.laneFloor, focusX: this.x + this.w / 2 };
       },
       update: function (dt, world) {
         var c = BOSS_NUMBERS.drill;
@@ -420,6 +440,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         }
         this.elapsed += dt;
         var race = world.race;
+        if (race.cheer > 0) race.cheer = Math.max(0, race.cheer - dt);
         // The Machine drives along its lane, laying track over every gap ahead of it.
         this.x = this.startX + (this.endX - this.startX) * this.raceFraction();
         var grid = world.level.grid;
@@ -440,17 +461,39 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         this.scrapTimer -= dt;
         glowFor(this, this.scrapTimer);
         if (this.scrapTimer <= 0) {
-          this.scrapTimer = c.scrapEvery;
+          // As it wears down it sheds scrap more often.
+          this.scrapTimer = c.scrapEvery + (c.scrapEveryWorn - c.scrapEvery) * this.wear();
           var ahead = c.scrapAhead[this.scraps++ % c.scrapAhead.length] * T();
           var sx = Math.min((world.level.width - 2) * T(), p.x + ahead);
-          shoot(world, { x: sx, y: this.laneTop + 2, w: 16, h: 14, vy: 40, gravity: 1300, delay: c.scrapWarn, look: "scrap", life: 4 });
+          // markY: the floor it will land on, where a red target shows during the warning and its
+          // shadow grows as it falls.
+          var markY = groundBelow(world.level, sx + 8, this.laneTop + 2);
+          shoot(world, { x: sx, y: this.laneTop + 2, w: 16, h: 14, vy: 40, gravity: 1300, delay: c.scrapWarn, look: "scrap", life: 4, markY: markY });
+          // ...and up top you see where it came from: a piece breaks off The Machine and flies off
+          // behind it (just for show; it can't hit anyone).
+          shoot(world, { x: this.x + this.w * 0.35, y: this.y + this.h * 0.3, w: 16, h: 14, vx: -140 - 60 * this.wear(), vy: -420, gravity: 1300, look: "scrap", life: 1.5, harmless: true });
         }
-        // Drill drones, launched into John Henry's lane.
+        // Rail spike drones: straight across at John Henry's height, from just off the right edge.
+        this.spikeTimer -= dt;
+        if (this.spikeTimer <= 0) {
+          this.spikeTimer = c.spikeEvery;
+          world.make("spikedrone", p.x + c.spikeAhead * T(), p.y + p.h / 2 - 9, { dir: -1, ahead: c.spikeAhead * T() });
+        }
+        // Drill drones, launched into John Henry's lane. A "!" shows where each one will come in first.
+        if (this.droneWarnT > 0) {
+          this.droneWarnT -= dt;
+          if (this.droneWarnT <= 0) {
+            world.make("drone", this.droneWarnX - 12, this.droneWarnY, { vx: -60, vy: 0, drill: true, h: 28, warnTime: c.droneDiveWarn });
+            this.droneWarnX = this.droneWarnY = null;
+          }
+        }
         this.droneTimer -= dt;
         if (this.droneTimer <= 0) {
           this.droneTimer = c.droneEvery;
-          if (countAlive(world, function (e) { return e.type === "drone"; }) < c.maxDrones) {
-            world.make("drone", p.x + 6 * T(), this.laneTop + T(), { vx: -60, vy: 0, drill: true, h: 28 });
+          if (this.droneWarnT <= 0 && countAlive(world, function (e) { return e.type === "drone"; }) < c.maxDrones) {
+            this.droneWarnT = c.droneWarn;
+            this.droneWarnX = Math.min((world.level.width - 2) * T(), p.x + 6 * T());
+            this.droneWarnY = this.laneTop + T();
           }
         }
       },
@@ -521,7 +564,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (this.state === "alive" && p && !p.dead && overlaps(p, this)) {
       this.state = "taken";
       this.timer = 0.4; // a little "+5" floats up (render.js)
-      if (world.race) world.race.score += this.points;
+      if (world.race) {
+        world.race.score += this.points;
+        // The crowd behind John Henry's lane cheers (a big cheer for a rail tie).
+        world.race.cheer = Math.max(world.race.cheer || 0, this.kind === "tie" ? 1.3 : 0.4);
+      }
     }
   };
   RacePickup.prototype.solid = function () {
