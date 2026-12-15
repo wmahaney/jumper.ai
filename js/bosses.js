@@ -395,6 +395,10 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       while (row < level.height - 1 && J.physics.isSolidTile(level, Math.floor((this.x + this.w / 2) / T()), row)) row++;
       this.laneTop = row * T(); // the top of John Henry's lane (its ceiling's underside)
       this.topCamBottom = (this.floorRow + 1) * T(); // the top half of the screen shows down to here
+      // John Henry's floor (where the cheering crowd stands, in the background).
+      var fr = row;
+      while (fr < level.height - 1 && !J.physics.isSolidTile(level, Math.floor((this.x + this.w / 2) / T()), fr)) fr++;
+      this.laneFloor = fr * T();
       this.scrapTimer = c.scrapFirst;
       this.scraps = 0;
       this.droneTimer = c.droneFirst;
@@ -426,7 +430,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       },
       // Split screen: what the top half (The Machine) and the bottom half (John Henry) show.
       splitScreen: function () {
-        return { topBottom: this.topCamBottom, laneTop: this.laneTop, focusX: this.x + this.w / 2 };
+        return { topBottom: this.topCamBottom, laneTop: this.laneTop, laneFloor: this.laneFloor, focusX: this.x + this.w / 2 };
       },
       update: function (dt, world) {
         var c = BOSS_NUMBERS.drill;
@@ -436,6 +440,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
         }
         this.elapsed += dt;
         var race = world.race;
+        if (race.cheer > 0) race.cheer = Math.max(0, race.cheer - dt);
         // The Machine drives along its lane, laying track over every gap ahead of it.
         this.x = this.startX + (this.endX - this.startX) * this.raceFraction();
         var grid = world.level.grid;
@@ -559,7 +564,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     if (this.state === "alive" && p && !p.dead && overlaps(p, this)) {
       this.state = "taken";
       this.timer = 0.4; // a little "+5" floats up (render.js)
-      if (world.race) world.race.score += this.points;
+      if (world.race) {
+        world.race.score += this.points;
+        // The crowd behind John Henry's lane cheers (a big cheer for a rail tie).
+        world.race.cheer = Math.max(world.race.cheer || 0, this.kind === "tie" ? 1.3 : 0.4);
+      }
     }
   };
   RacePickup.prototype.solid = function () {

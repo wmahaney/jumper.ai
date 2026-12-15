@@ -3752,6 +3752,92 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     });
   }
 
+  // The crowd in The Machine's race: rail workers and townsfolk behind John Henry's lane, cheering
+  // him on. Drawn in the background (dim, behind the tiles, pickups and hazards) and scrolling a bit
+  // slower than the lane. crowd: { floorY, cheer (seconds of a big cheer left), hype (0..1 how close
+  // he is to winning), won }.
+  function drawCrowd(ctx, view, crowd, time) {
+    var floor = crowd.floorY - view.y;
+    var par = 0.6; // parallax: they're further back
+    var gap = 34;
+    var start = Math.floor((view.x * par) / gap) - 1;
+    var excite = Math.min(1, (crowd.won ? 1 : 0) + Math.min(1, crowd.cheer) + crowd.hype * 0.6);
+    var skins = ["#5d4037", "#8d5524", "#c68642", "#3e2723", "#a1665e", "#e0ac69"];
+    var shirts = ["#6a1b9a", "#1565c0", "#2e7d32", "#c62828", "#ef6c00", "#455a64", "#8d6e63", "#00838f"];
+    ctx.save();
+    ctx.globalAlpha = 0.38; // dim, so John Henry, pickups and hazards stand out in front
+    for (var i = start; i * gap - view.x * par < view.w + gap; i++) {
+      var hsh = Math.abs((i * 2654435761) % 1000);
+      var x = i * gap - view.x * par + (hsh % 10);
+      var row = hsh % 3 === 0 ? 1 : 0; // a second row, a little higher and smaller, behind
+      var k = row ? 0.82 : 1;
+      var bx = x + (row ? gap / 2 : 0);
+      var phase = (hsh % 97) / 15;
+      // everyone bobs a little; when they cheer they jump and wave
+      var jump = Math.max(0, Math.sin(time * (6 + (hsh % 4)) + phase)) * (2 + 10 * excite) * k;
+      var baseY = floor - (row ? 10 : 0) - jump;
+      var h = (38 + (hsh % 9)) * k;
+      ctx.fillStyle = shirts[hsh % shirts.length];
+      ctx.fillRect(bx - 6 * k, baseY - h * 0.62, 12 * k, h * 0.38); // body
+      ctx.fillStyle = "#3e2723";
+      ctx.fillRect(bx - 5 * k, baseY - h * 0.25, 4 * k, h * 0.25); // legs
+      ctx.fillRect(bx + 1 * k, baseY - h * 0.25, 4 * k, h * 0.25);
+      var skin = skins[hsh % skins.length];
+      ctx.fillStyle = skin;
+      ctx.beginPath(); // head
+      ctx.arc(bx, baseY - h * 0.72, 5.5 * k, 0, Math.PI * 2);
+      ctx.fill();
+      // arms: down at their sides when calm, waving overhead when cheering
+      var up = excite > 0.25 || hsh % 5 === 0;
+      ctx.strokeStyle = skin;
+      ctx.lineWidth = 3 * k;
+      ctx.beginPath();
+      var sy = baseY - h * 0.58;
+      if (up) {
+        var wave = Math.sin(time * 9 + phase) * 4 * k;
+        ctx.moveTo(bx - 6 * k, sy);
+        ctx.lineTo(bx - 10 * k + wave, sy - 14 * k);
+        ctx.moveTo(bx + 6 * k, sy);
+        ctx.lineTo(bx + 10 * k - wave, sy - 14 * k);
+      } else {
+        ctx.moveTo(bx - 6 * k, sy);
+        ctx.lineTo(bx - 8 * k, sy + 12 * k);
+        ctx.moveTo(bx + 6 * k, sy);
+        ctx.lineTo(bx + 8 * k, sy + 12 * k);
+      }
+      ctx.stroke();
+      // some wear hats; in a big cheer they throw them in the air
+      if (hsh % 3 !== 2) {
+        var hatUp = excite > 0.7 && hsh % 2 === 0 ? Math.abs(Math.sin(time * 3 + phase)) * 26 * k : 0;
+        ctx.fillStyle = hsh % 2 ? "#212121" : "#6d4c41";
+        var hy = baseY - h * 0.72 - 5 * k - hatUp;
+        ctx.fillRect(bx - 7 * k, hy, 14 * k, 2.5 * k);
+        ctx.fillRect(bx - 4 * k, hy - 5 * k, 8 * k, 5 * k);
+      }
+      // and a few wave little flags
+      if (hsh % 7 === 0 && up) {
+        ctx.fillStyle = "#ffd600";
+        ctx.fillRect(bx + 10 * k, sy - 22 * k, 8 * k, 5 * k);
+      }
+    }
+    ctx.lineWidth = 1;
+    ctx.restore();
+    // a big cheer: little "HOORAY!" shouts pop up over the crowd
+    if (crowd.cheer > 0.5 || crowd.won) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = "#fff59d";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      var words = ["HOORAY!", "GO JOHN!", "YEAH!"];
+      for (var w = 0; w < 3; w++) {
+        var wx = ((w * 331 + Math.floor(time * 2) * 97) % (view.w - 120)) + 60;
+        ctx.fillText(words[w], wx, floor - 70 - (w % 2) * 18);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawLevel(ctx, level, view, scale, options) {
     options = options || {};
     var T = Jumper.config.TILE_SIZE;
@@ -3764,6 +3850,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.fillStyle = th.sky[Math.floor(th.sky.length / 2)];
       ctx.fillRect(0, 0, view.w * scale, view.h * scale);
     }
+    if (options.crowd && options.crowd.floorY && scale === 1) drawCrowd(ctx, view, options.crowd, options.time || 0);
     palette = Object.assign({}, STYLE.tiles, themeStyle(level.theme).tiles, level.train ? { B: TRAIN_STYLE.B } : {});
     if (level.train) drawRailBed(ctx, level, view, scale, options.time || 0);
 

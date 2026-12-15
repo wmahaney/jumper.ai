@@ -250,6 +250,8 @@ test("The Machine: a split-screen race; collect enough rail spikes and ties befo
   world.update(DT, q);
   assert.equal(world.race.score, before + c.tiePoints);
   assert.equal(tie.state, "taken");
+  assert.ok(world.race.cheer > 1, "the crowd gives a big cheer for a rail tie");
+  assert.ok(boss.splitScreen().laneFloor > split.laneTop, "the crowd stands on John Henry's floor");
   // Run out of time and the race is lost.
   const late = bossWorld("2-4");
   run(late, john(), c.startDelay + c.timeLimit + 0.1);
