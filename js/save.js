@@ -32,11 +32,11 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       levels: ["4-1: Smelter Floor", "4-2: Assembly Line", "4-3: Furnace Core", "4-4: Boss - The Machine King"],
     },
     {
-      name: "World 5: Machine Paradise",
+      name: "World 5: The Core",
       levels: ["5-1: Chrome Gardens", "5-2: The Server Spires", "5-3: Paradise Gate", "5-4: Boss - The Network"],
     },
     {
-      name: "World 6: The Core",
+      name: "World 6: The Brain",
       levels: ["6-1: Boss - The Brain"],
     },
     {

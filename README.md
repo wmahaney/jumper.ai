@@ -36,7 +36,7 @@ Stopping, turning around or hitting a wall resets it. A sprinting jump goes much
 
 ### The worlds
 
-The main game has **five worlds**, each with **three levels and a boss**, then **World 6: The Core**, which is
+The main game has **five worlds**, each with **three levels and a boss**, then **World 6: The Brain**, which is
 only a dark hallway and the final boss, **The Brain**. Beating The Brain unlocks a bonus world, **Heaven**:
 three hard vertical climbs and one more boss, **SatAIn**. Worlds get harder as you go,
 and each has its own background and block colours. Later worlds get more and more industrial.
@@ -49,8 +49,8 @@ Each world tells a little story through its backgrounds as you go.
 | 2: The Canyon Line | 2-1 Down the Line, 2-2 The Noon Freight, 2-3 The Midnight Express, 2-4 Boss: The Machine | Red rock canyon by day, then at night | 2-1: walk the tracks and climb onto platforms when a train comes (the horn warns you). 2-2 and 2-3: ride on top of a moving train, by day and by night. Fall between the cars and the wheels get you. New robots: spike throwers, hammer chuckers, and drones that hover over you and dive |
 | 3: The Jungle | 3-1 Overgrown Line, 3-2 Timber Road, 3-3 Rusted Temple, 3-4 Boss: The Clear-Cutter | 3-1 is a lush jungle with flowers and butterflies; in 3-2 the loggers arrive (stumps, smoke, pylons); 3-3 is clear-cut: stumps, log piles, smog and a brown, polluted river. The robots here dress as lumberjacks | Falling trees ("TIMBER!"), buzz bits, hoppers, polluted water |
 | 4: The Factory | 4-1 Smelter Floor, 4-2 Assembly Line, 4-3 Furnace Core, 4-4 Boss: The Machine King | Smokestacks and girders; 4-3 is a forge with crucibles pouring molten metal | 4-1: giant gears that kill in one touch, and lava fish leaping out of the molten metal. 4-2: halfway through, the power fails and the lights go out. 4-3: a floor of lava (falling in kills you outright). Ram bots charge when they see you |
-| 5: Inside the Machine | 5-1 Chrome Gardens, 5-2 The Server Spires, 5-3 Paradise Gate, 5-4 Boss: The Network | Dark. Behind the AI's gleaming front, people sleep in glowing tanks, wired up to power the robots' cores. Each tank is labelled with the job the AI took and the year: artists and musicians first (5-1), then engineers, mathematicians and doctors (5-2), then everyone (5-3). No label is used twice. At the very start of 5-3 stands one tank smashed open from the inside: STEEL DRIVER, ESCAPED | Slippery chrome, turrets, a tall tower over spikes, and every trap at once |
-| 6: The Core | 6-1 Boss: The Brain | A long, dark, empty hallway. Red lights pulse down it, one after another, toward whatever is at the end | Only the final boss |
+| 5: The Core | 5-1 Chrome Gardens, 5-2 The Server Spires, 5-3 Paradise Gate, 5-4 Boss: The Network | Dark. Behind the AI's gleaming front, people sleep in glowing tanks, wired up to power the robots' cores. Each tank is labelled with the job the AI took and the year: artists and musicians first (5-1), then engineers, mathematicians and doctors (5-2), then everyone (5-3). No label is used twice. At the very start of 5-3 stands one tank smashed open from the inside: STEEL DRIVER, ESCAPED | Slippery chrome, turrets, a tall tower over spikes, and every trap at once |
+| 6: The Brain | 6-1 Boss: The Brain | A long, dark, empty hallway. Red lights pulse down it, one after another, toward whatever is at the end | Only the final boss |
 | Bonus: Heaven (unlocked by beating The Brain) | H-1 Stairway of Clouds, H-2 The Pearly Works, H-3 Choir of Saws, H-4 Boss: SatAIn | Above the clouds: sunbeams, golden gates, marble. The robots here are devils, with horns. You are climbing to defend Humanity from SatAIn | Hard vertical climbs with no floor: miss a jump and you fall out of the sky |
 
 Every level ends at an **End marker** and a data center for John Henry to smash. Passing the marker at any

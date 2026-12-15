@@ -29,6 +29,8 @@ const WORLD_LOOKS = [
 
 test("five worlds of three levels and a boss, then The Brain, then the bonus world Heaven", () => {
   assert.equal(J.save.WORLDS.length, 7);
+  assert.equal(J.save.WORLDS[4].name, "World 5: The Core");
+  assert.equal(J.save.WORLDS[5].name, "World 6: The Brain");
   J.save.WORLDS.forEach((w, i) => {
     if (i === 5) return assert.deepEqual(w.levels, ["6-1: Boss - The Brain"], "World 6 is only the boss fight");
     assert.equal(w.levels.length, 4, w.name);
