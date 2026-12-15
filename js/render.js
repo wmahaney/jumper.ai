@@ -2788,6 +2788,22 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       ctx.textBaseline = "bottom";
       ctx.fillText("!", e.minionWarnX - view.x, e.minionWarnY - view.y - 4);
     }
+    if (e.look === "king" && e.minionWarnX != null && Math.floor(time * 8) % 2) {
+      // a minion is about to drop in here: a "!" with an arrow pointing down
+      var mx = e.minionWarnX - view.x,
+        my = 2.5 * Jumper.config.TILE_SIZE - view.y;
+      ctx.fillStyle = "#ff1744";
+      ctx.font = "bold 26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("!", mx, my);
+      ctx.beginPath();
+      ctx.moveTo(mx - 9, my + 4);
+      ctx.lineTo(mx + 9, my + 4);
+      ctx.lineTo(mx, my + 15);
+      ctx.closePath();
+      ctx.fill();
+    }
     if (e.look === "king" && e.windup && Math.floor(time * 8) % 2) {
       // about to fire a missile out of his body: a blinking "!" where it will come out
       ctx.fillStyle = "#ff1744";

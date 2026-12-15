@@ -55,7 +55,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // He fires homing missiles out of his own body. Before each one (in phase 1) he stops, glows and a
     // "!" blinks where it will come out. A missile turns toward John Henry at up to missileTurn radians
     // a second for missileHoming seconds, then flies straight: outrun its turn, or make it overshoot.
-    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, walkSpeed: 120, missileEvery: 1.9, missileWarn: 0.8, missileSpeed: 330, missileTurn: 2.0, missileHoming: 1.8, droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 2.4, phase2MissileWarn: 0.45 },
+    king: { killsNeeded: 10, minionEvery: 2.2, maxMinions: 4, walkSpeed: 120, missileEvery: 3.0, missileWarn: 0.8, missileSpeed: 330, missileTurn: 1.0, missileHoming: 1.0, minionWarn: 1, droneEvery: 6, maxDrones: 2, hp: 3, runSpeed: 200, hopEvery: 1.6, hopSpeed: 620, hurtTime: 1.3, phase2MissileEvery: 3.5, phase2MissileWarn: 0.45 },
     // World 5. Phase 1: climb the tower past tentacles and drones. Phase 2: step on all 4 switches.
     // Phase 3: everything at once plus rings of energy orbs; stomp its core 3 times.
     // Phase 1 also has homing missiles and bursts of bullets. Each comes out of the tower wall near you,
@@ -748,12 +748,18 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
             if (this.x + this.w >= this.right - T()) (this.x = this.right - T() - this.w), (this.walkDir = -1);
             this.facing = this.walkDir;
           }
+          // Minions drop in from above. A blinking "!" at the top of the arena shows where the next
+          // one will fall, minionWarn seconds before it does.
+          var spots = [0.25, 0.55, 0.4, 0.15, 0.7];
           this.minionTimer -= dt;
+          if (this.minionTimer <= c.minionWarn && this.minionWarnX == null && countAlive(world, function (e) { return e.minion; }) < c.maxMinions) {
+            this.minionWarnX = this.left + (this.right - this.left) * spots[this.minions % spots.length];
+          }
           if (this.minionTimer <= 0) {
             this.minionTimer = c.minionEvery;
-            if (countAlive(world, function (e) { return e.minion; }) < c.maxMinions) {
-              var spots = [0.25, 0.55, 0.4, 0.15, 0.7];
-              var x = this.left + (this.right - this.left) * spots[this.minions % spots.length];
+            var x = this.minionWarnX;
+            this.minionWarnX = null;
+            if (x != null) {
               var type = this.minions % 3 === 2 ? "servitor" : "enemy";
               var m = world.make(type, 0, 0);
               m.x = x - m.w / 2;
@@ -765,6 +771,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
           }
           if (world.kills >= c.killsNeeded) {
             this.windup = false;
+            this.minionWarnX = null;
             this.phase = 2;
             world.shake = 0.5;
             this.hurtTimer = 1;
