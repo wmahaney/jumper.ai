@@ -197,27 +197,52 @@ test("CEO boss: drones can be bounced on, and sweeper minions walk out", () => {
   assert.ok(drone.onStomp(world, p) > 0);
 });
 
-test("The Machine: the screen scrolls, it lays track and traps, throws scrap, launches drill drones, then breaks down at the data center", () => {
+test("The Machine: a split-screen race; collect enough rail spikes and ties before it finishes its line", () => {
+  const c = J.world.BOSS_NUMBERS.drill;
   const world = bossWorld("2-4");
   const boss = world.boss;
   assert.equal(boss.look, "drill");
-  const tracks = () => world.level.grid[boss.floorRow].filter((t) => t === "#").length;
-  const tracksBefore = tracks();
+  const split = boss.splitScreen();
+  assert.ok(split.laneTop > split.topBottom, "John Henry's lane is below The Machine's");
+  // Enough points are on offer to win, with some to spare.
+  const pickups = world.entities.filter((e) => e.type === "racepickup");
+  const total = pickups.reduce((n, e) => n + e.points, 0);
+  assert.ok(pickups.some((e) => e.kind === "tie" && e.points === c.tiePoints), "rail ties are worth more");
+  assert.ok(total >= c.target * 1.25, "there are spare points (" + total + " for " + c.target + ")");
+  // The Machine moves along its lane, laying track, and throws scrap and drill drones into John Henry's lane.
+  const john = () => {
+    const p = J.physics.createPlayer(30 * T, 0);
+    p.y = 27 * T - p.h;
+    p.safeTimer = 99;
+    return p;
+  };
+  const x0 = boss.x;
   let scrap = false,
     drill = false;
-  run(world, bystander(world), 20, () => {
-    if (world.entities.some((e) => e.look === "scrap" && e.state === "alive")) scrap = true;
-    if (world.entities.some((e) => e.type === "drone" && e.drill && e.state === "alive")) drill = true;
+  run(world, john(), 12, () => {
+    if (world.entities.some((e) => e.look === "scrap" && e.y >= split.laneTop)) scrap = true;
+    if (world.entities.some((e) => e.type === "drone" && e.drill)) drill = true;
     return false;
   });
-  assert.ok(scrap, "pieces of scrap metal fly off it");
+  assert.ok(boss.x > x0, "The Machine drives along its lane");
+  assert.ok(scrap, "scrap metal falls into John Henry's lane");
   assert.ok(drill, "it launches drill drones");
-  assert.ok(world.scroll.x > 0, "the screen moves on its own");
-  assert.ok(tracks() > tracksBefore, "it lays track over the gaps");
-  assert.ok(boss.traps > 0, "it lays traps");
-  assert.ok(!boss.canBeStomped(J.physics.createPlayer(boss.x, boss.y - 30), world), "it can't be stomped");
-  const won = run(world, bystander(world), 120, () => world.bossDefeated);
-  assert.ok(won, "it breaks down in the end");
+  // Picking things up scores points.
+  const tie = pickups.find((e) => e.kind === "tie");
+  const before = world.race.score;
+  const q = J.physics.createPlayer(tie.x, tie.y);
+  world.update(DT, q);
+  assert.equal(world.race.score, before + c.tiePoints);
+  assert.equal(tie.state, "taken");
+  // Run out of time and the race is lost.
+  const late = bossWorld("2-4");
+  run(late, john(), c.startDelay + c.timeLimit + 0.1);
+  assert.ok(late.boss.timeUp);
+  assert.equal(late.interact(john(), 0), "fatal", "out of time: the race starts over");
+  // Reach the target and The Machine breaks down.
+  world.race.score = c.target;
+  world.update(DT, john());
+  assert.equal(world.bossDefeated, true);
 });
 
 test("Clear-Cutter: can't be hurt until its fuel runs out, then one stomp beats it", () => {

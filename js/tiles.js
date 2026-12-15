@@ -69,6 +69,8 @@ Jumper.objectTypes = {
   lightsout: { name: "Lights out", obstacle: true }, // past this column the lights go out (only a little light around John Henry)
   lightson: { name: "Lights on", obstacle: true }, // past this column the lights come back on
   boss: { name: "Boss", obstacle: true, w: 2, h: 2 }, // the world's boss: which one depends on the level's theme
+  racespike: { name: "Race rail spike (1 point)", obstacle: true }, // The Machine's race: worth points, comes back if the race restarts
+  racetie: { name: "Race rail tie (5 points)", obstacle: true },
   switch: { name: "Switch", obstacle: true }, // step on it to turn it on (The Network's boss fight)
   train: { name: "Oncoming train", obstacle: true }, // when you reach it, a train comes down this track from the right: get up high!
 };

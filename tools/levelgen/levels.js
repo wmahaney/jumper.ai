@@ -302,15 +302,40 @@ function climb(l, row, steps) {
   L.push(l);
 }
 {
-  // The Machine: the screen scrolls on its own. It fills every gap in the track ahead of it,
-  // and drops traps behind it. Keep up and survive until it breaks down at its mainframe.
-  const l = new Lvl("2-4: Boss - The Machine", 160, 17, "canyon", "w2-4-boss-the-machine",
-    "The Machine: an endurance race. The screen scrolls by itself; The Machine lays track over the gaps ahead and drops spikes, steam vents and hot rivets behind it, while scrap metal flies off it and drill drones dive at you. Survive until it breaks down.");
-  l.ground(0, 159, 13);
-  [[30, 33], [45, 49], [60, 62], [75, 79], [92, 95], [108, 112], [124, 127]].forEach(([a, b]) => l.clear(a, 13, b, 16));
-  l.o("spawn", 3, 12);
-  l.o("boss", 20, 11);
-  l.o("mainframe", 145, 6);
+  // The Machine: a race, in split screen. The top lane (rows 0-12) is The Machine's: it drives right,
+  // laying track over the gaps, and reaches the end when time runs out. The bottom lane (rows 14-29) is
+  // John Henry's: collect rail spikes (1 point) and rail ties (5 points) to get 100 points in time.
+  // Two kinds of 16-tile stretch, taking turns (about 150 points in all):
+  //   A: 4 spikes on the ground, 3 on a low ledge, a tie on a high ledge, then a spike strip.
+  //   B: an arc of 5 spikes over a spike strip, a tie on a low ledge, 3 spikes on a high ledge.
+  const W = 208, H = 30, END = 200;
+  const l = new Lvl("2-4: Boss - The Machine", W, H, "canyon", "w2-4-boss-the-machine",
+    "The Machine: a race, man against machine. In split screen, The Machine lays track along the top while John Henry runs the bottom lane collecting rail spikes (1 point) and rail ties (5 points). Get 100 points before The Machine finishes its line.");
+  l.box(0, 10, W - 1, 13); // The Machine's track bed, and the ceiling over John Henry's lane
+  for (let g = 18; g < W - 12; g += 24) l.clear(g, 10, g + 3, 12); // gaps it lays track over
+  l.ground(0, W - 1, 27); // John Henry's lane floor
+  l.box(0, 14, 0, 26).box(W - 1, 14, W - 1, 26); // lane walls
+  l.o("boss", 3, 8);
+  l.o("spawn", 3, 26);
+  let n = 0;
+  for (let X = 8; X + 16 <= END - 6; X += 16, n++) {
+    if (n % 2 === 0) {
+      for (let i = 0; i < 4; i++) l.o("racespike", X + i, 26);
+      l.row(X + 5, 24, "-----");
+      for (let i = 0; i < 3; i++) l.o("racespike", X + 6 + i, 23);
+      l.row(X + 10, 21, "----");
+      l.o("racetie", X + 11, 20);
+      l.row(X + 14, 26, "^");
+    } else {
+      l.row(X + 2, 26, "^^^");
+      [25, 24, 23, 24, 25].forEach((y, i) => l.o("racespike", X + 1 + i, y));
+      l.row(X + 8, 24, "-----");
+      l.o("racetie", X + 10, 23);
+      l.row(X + 12, 21, "----");
+      for (let i = 0; i < 3; i++) l.o("racespike", X + 12 + i, 20);
+    }
+  }
+  l.o("mainframe", END - 5, 20);
   L.push(l);
 }
 

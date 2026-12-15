@@ -28,15 +28,14 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
     // World 1. Stands still on a pedestal. Stomp him 3 times; each time he puts up a bubble shield (shieldTime seconds),
     // throws you back and fires a burst of drones. Drones can be bounced on.
     ceo: { hp: 3, firstDrone: 1.5, droneEvery: 2.6, volley: 3, volleyGap: 0.35, shieldTime: 3, minionEvery: 5, minionWarn: 1, maxMinions: 3, knockX: 420, knockY: 520 },
-    // World 2. Endurance: the screen scrolls, The Machine builds track ahead and lays traps behind it,
-    // more and more as time goes on, until it breaks down at the data center.
-    // As it breaks down it throws pieces of scrap metal back at you in arcs (it glows first), more and
-    // more often: scrapEvery and scrapCount are per phase. scrapSpeeds: how hard each piece is thrown
-    // backwards, in turn, so they land at different distances. It also launches drill drones, which hover
-    // above you, flash, and dive (bounce on them to pop them).
-    drill: { speed: 90, startDelay: 2, phaseLength: 15, trapEvery: [3.0, 2.3, 1.7], rivetSpeed: 230,
-      scrapFirst: 4, scrapEvery: [3.2, 2.5, 1.8], scrapCount: [1, 2, 3], scrapSpeeds: [170, 300, 240, 120, 360, 210], scrapUp: 520,
-      droneFirst: 7, droneEvery: [7, 5.5, 4.5], maxDrones: [1, 2, 3] },
+    // World 2. A race, in split screen: The Machine lays track along the top lane while John Henry runs
+    // the bottom lane collecting rail spikes (spikePoints each) and rail ties (tiePoints each).
+    // Get `target` points before The Machine finishes its line (timeLimit seconds) to win.
+    // Run out of time and the race starts over. Along the way The Machine drops pieces of scrap metal
+    // into your lane (a "!" blinks on the ceiling first) and sends drill drones after you.
+    drill: { timeLimit: 35, target: 100, spikePoints: 1, tiePoints: 5, startDelay: 1.5,
+      scrapFirst: 3, scrapEvery: 2.0, scrapWarn: 0.8, scrapAhead: [5, 8, 3, 10, 6],
+      droneFirst: 6, droneEvery: 6, maxDrones: 2 },
     // World 3. Roams around the edge of the arena, can't be hurt until its fuel runs out,
     // throws logs that roll along the floor and stops to use its flamethrower. Then stomp it once.
     // Buzzsaw bullet hell: volleys of saw blades fly across the arena, one volley every sawEvery seconds
@@ -72,7 +71,7 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   //   tagline = the line under its name on the title card at the start of the fight
   var BOSSES = {
     desert: { name: "The Tech CEO", look: "ceo", tagline: "He promised the railroad would run itself." },
-    canyon: { name: "The Machine", look: "drill", tagline: "The steam drill is back. This time it builds its own track." },
+    canyon: { name: "The Machine", look: "drill", tagline: "Man against machine, one more time. Race it down the line." },
     junglecleared: { name: "The Clear-Cutter", look: "cutter", tagline: "It doesn't stop until there's nothing left standing." },
     factory: { name: "The Machine King", look: "king", tagline: "Every robot in the factory answers to him." },
     machine: { name: "The Network", look: "network", tagline: "It sees everything. It has opinions about all of it." },
@@ -372,86 +371,87 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
   );
 
   // =====================================================================
-  // WORLD 2: THE MACHINE (the steam drill)
+  // WORLD 2: THE MACHINE (the steam drill): a race
   // =====================================================================
-  // The screen scrolls right by itself. The Machine stays near the right edge, laying track over
-  // every gap ahead of it, and drops traps behind it: rail spikes, then steam vents, then hot rivets.
-  // It breaks down when it reaches the data center.
+  // The level has two lanes, shown in split screen: The Machine's lane on top (it starts at its boss
+  // object) and John Henry's lane below. The Machine drives along its lane at a steady speed, laying
+  // track over every gap, and reaches the end exactly when time runs out. John Henry collects rail
+  // spikes and rail ties ("racespike" and "racetie" objects) for points.
   var SteamDrill = bossClass(
     function (o, level, world, kind) {
+      var c = BOSS_NUMBERS.drill;
       initBoss(this, o, kind, 96, 128);
       this.maxHp = this.hp = 1;
       this.floorRow = o.y + 2;
-      this.offset = this.x; // how far from the left of the screen it stays
+      this.facing = 1; // drill bit first, heading down the line
       this.startX = this.x;
-      var dc = level.objects.filter(function (d) {
-        return d.type === "datacenter" || d.type === "mainframe";
-      })[0];
-      this.breakX = dc ? (dc.x - 3) * T() : level.width * T() - 4 * T();
-      this.trapTimer = 3;
-      this.traps = 0;
-      this.scrapTimer = BOSS_NUMBERS.drill.scrapFirst;
+      this.endX = (level.width - 3) * T() - this.w; // where its track ends
+      this.world = world;
+      // John Henry's lane: everything below the solid band under The Machine's lane.
+      var row = this.floorRow;
+      while (row < level.height - 1 && J.physics.isSolidTile(level, Math.floor((this.x + this.w / 2) / T()), row)) row++;
+      this.laneTop = row * T(); // the top of John Henry's lane (its ceiling's underside)
+      this.topCamBottom = (this.floorRow + 1) * T(); // the top half of the screen shows down to here
+      this.scrapTimer = c.scrapFirst;
       this.scraps = 0;
-      this.droneTimer = BOSS_NUMBERS.drill.droneFirst;
-      if (world) world.scroll = { x: 0, speed: 0, max: level.width * T() - J.config.VIEW_WIDTH };
+      this.droneTimer = c.droneFirst;
+      this.timeUp = false;
+      if (world) world.race = { score: 0, target: c.target };
     },
     {
+      // How much of the race has gone by (0 at the start, 1 when time runs out).
+      raceFraction: function () {
+        var c = BOSS_NUMBERS.drill;
+        return Math.max(0, Math.min(1, (this.elapsed - c.startDelay) / c.timeLimit));
+      },
+      timeLeft: function () {
+        var c = BOSS_NUMBERS.drill;
+        return Math.max(0, c.timeLimit - Math.max(0, this.elapsed - c.startDelay));
+      },
+      // Split screen: what the top half (The Machine) and the bottom half (John Henry) show.
+      splitScreen: function () {
+        return { topBottom: this.topCamBottom, laneTop: this.laneTop, focusX: this.x + this.w / 2 };
+      },
       update: function (dt, world) {
         var c = BOSS_NUMBERS.drill;
-        this.elapsed += dt;
         if (this.state === "broken") {
           this.timer -= dt;
           return;
         }
-        if (this.elapsed > c.startDelay) world.scroll.speed = c.speed;
-        this.x = world.scroll.x + this.offset;
-        // Lay track: fill any gap in the floor just ahead of it.
+        this.elapsed += dt;
+        var race = world.race;
+        // The Machine drives along its lane, laying track over every gap ahead of it.
+        this.x = this.startX + (this.endX - this.startX) * this.raceFraction();
         var grid = world.level.grid;
         for (var col = Math.floor(this.x / T()); col <= Math.floor((this.x + this.w) / T()) + 1 && col < world.level.width; col++) {
           if (grid[this.floorRow][col] === ".") grid[this.floorRow][col] = "#";
         }
-        // Traps, faster and nastier as the fight goes on.
-        var phase = Math.min(2, Math.floor(this.elapsed / c.phaseLength));
-        this.trapTimer -= dt;
-        var rivetNext = phase === 2 && (this.traps + 1) % 3 === 2;
-        if (this.trapTimer <= 0 && this.elapsed > c.startDelay) {
-          this.trapTimer = c.trapEvery[phase];
-          this.traps++;
-          var kinds = [["spike"], ["spike", "vent"], ["spike", "vent", "rivet"]][phase];
-          this.layTrap(world, kinds[this.traps % kinds.length]);
+        if (race.score >= race.target) {
+          this.beaten(world); // John Henry wins the race: The Machine breaks down
+          return;
         }
-        // Breaking down: pieces of scrap metal fly off it.
+        if (this.timeLeft() <= 0) {
+          this.timeUp = true; // The Machine finished its line first: the race starts over
+          return;
+        }
+        var p = world.player;
+        if (!p || p.dead || this.elapsed < c.startDelay) return;
+        // Scrap metal falls into John Henry's lane a little ahead of him. It glows first.
         this.scrapTimer -= dt;
-        glowFor(this, Math.min(this.scrapTimer, rivetNext ? this.trapTimer : 9)); // glows before scrap or a hot rivet
+        glowFor(this, this.scrapTimer);
         if (this.scrapTimer <= 0) {
-          this.scrapTimer = c.scrapEvery[phase];
-          for (var i = 0; i < c.scrapCount[phase]; i++) {
-            var sp = c.scrapSpeeds[this.scraps++ % c.scrapSpeeds.length];
-            shoot(world, { x: this.x + 10, y: this.y + 20, w: 16, h: 14, vx: -sp, vy: -c.scrapUp, gravity: 1400, look: "scrap", life: 4 });
-          }
+          this.scrapTimer = c.scrapEvery;
+          var ahead = c.scrapAhead[this.scraps++ % c.scrapAhead.length] * T();
+          var sx = Math.min((world.level.width - 2) * T(), p.x + ahead);
+          shoot(world, { x: sx, y: this.laneTop + 2, w: 16, h: 14, vy: 40, gravity: 1300, delay: c.scrapWarn, look: "scrap", life: 4 });
         }
-        // Drill drones.
+        // Drill drones, launched into John Henry's lane.
         this.droneTimer -= dt;
         if (this.droneTimer <= 0) {
-          this.droneTimer = c.droneEvery[phase];
-          if (countAlive(world, function (e) { return e.type === "drone"; }) < c.maxDrones[phase]) {
-            world.make("drone", this.x + this.w / 2 - 12, this.y - 20, { vx: -80, vy: -100, drill: true, h: 28 });
+          this.droneTimer = c.droneEvery;
+          if (countAlive(world, function (e) { return e.type === "drone"; }) < c.maxDrones) {
+            world.make("drone", p.x + 6 * T(), this.laneTop + T(), { vx: -60, vy: 0, drill: true, h: 28 });
           }
-        }
-        if (this.x + this.w >= this.breakX) {
-          world.scroll.speed = 0;
-          this.beaten(world);
-        }
-      },
-      layTrap: function (world, kind) {
-        var grid = world.level.grid;
-        var col = Math.floor(this.x / T()) - 1;
-        if (kind === "spike") {
-          if (grid[this.floorRow - 1][col] === ".") grid[this.floorRow - 1][col] = "^";
-        } else if (kind === "vent") {
-          world.make("flamejet", col * T(), this.floorRow * T(), { dir: "up", tx: col, ty: this.floorRow });
-        } else {
-          shoot(world, { x: this.x, y: this.y + 30, vx: -BOSS_NUMBERS.drill.rivetSpeed, vy: -450, gravity: 1400, look: "rivet", life: 5 });
         }
       },
       canBeStomped: function () {
@@ -460,22 +460,80 @@ var Jumper = (globalThis.Jumper = globalThis.Jumper || {});
       onStomp: function () {
         return 0;
       },
+      // Out of time: the race is lost (counts as a death, and it starts over).
       onTouch: function () {
-        return this.state === "broken" ? null : "die";
+        return this.timeUp && this.state !== "broken" ? "fatal" : null;
       },
       hurts: function (p) {
-        return this.state !== "broken" && overlaps(p, this);
+        return this.timeUp && this.state !== "broken";
       },
       hud: function () {
-        var done = (this.x - this.startX) / Math.max(1, this.breakX - this.w - this.startX);
-        return { label: this.name + ": survive until it breaks down!", fraction: Math.max(0, 1 - done), segments: 1 };
+        var race = this.world && this.world.race;
+        var score = race ? race.score : 0;
+        var secs = Math.ceil(this.timeLeft());
+        return {
+          label: "Race The Machine! " + score + "/" + BOSS_NUMBERS.drill.target + " points  ·  " + secs + "s left",
+          fraction: score / BOSS_NUMBERS.drill.target,
+          segments: 1,
+        };
+      },
+      // The level-solving robot heads for the nearest rail spike or tie it hasn't picked up yet.
+      stompTarget: function () {
+        if (this.state === "broken" || !this.world || !this.world.player) return null;
+        var p = this.world.player;
+        var best = null,
+          bestD = Infinity;
+        this.world.entities.forEach(function (e) {
+          if (e.type !== "racepickup" || e.state !== "alive") return;
+          var d = Math.abs(e.x - p.x) * (e.x < p.x - 2 * T() ? 3 : 1) + Math.abs(e.y - p.y) * 0.6 - e.points * 20;
+          if (d < bestD) (bestD = d), (best = e);
+        });
+        return best ? { x: best.x + best.w / 2, y: best.y + best.h } : null;
       },
       progress: function () {
-        return this.state === "broken" ? 1000 : Math.floor((this.x - this.startX) / 64);
+        if (this.state === "broken") return 1000;
+        return this.world && this.world.race ? this.world.race.score : 0;
       },
     }
   );
 
+  // ---------- Race pickups (The Machine's race): rail spikes and rail ties ----------
+  // Touch one to pick it up. Points go to world.race.score. They all come back if the race starts over.
+  function RacePickup(o, level, world) {
+    var c = BOSS_NUMBERS.drill;
+    this.type = "racepickup";
+    this.kind = o.type === "racetie" ? "tie" : "spike";
+    this.points = this.kind === "tie" ? c.tiePoints : c.spikePoints;
+    this.w = this.kind === "tie" ? 28 : 16;
+    this.h = this.kind === "tie" ? 12 : 16;
+    this.x = o.x * T() + (T() - this.w) / 2;
+    this.y = o.y * T() + (T() - this.h) / 2;
+    this.state = "alive";
+    this.timer = 0;
+  }
+  RacePickup.prototype.update = function (dt, world) {
+    if (this.state === "taken") {
+      this.timer -= dt;
+      if (this.timer <= 0) this.state = "gone";
+      return;
+    }
+    var p = world.player;
+    if (this.state === "alive" && p && !p.dead && overlaps(p, this)) {
+      this.state = "taken";
+      this.timer = 0.4; // a little "+5" floats up (render.js)
+      if (world.race) world.race.score += this.points;
+    }
+  };
+  RacePickup.prototype.solid = function () {
+    return null;
+  };
+  RacePickup.prototype.hurts = function () {
+    return false;
+  };
+  J.world.CONSTRUCTORS.racespike = RacePickup;
+  J.world.CONSTRUCTORS.racetie = RacePickup;
+
+  // =====================================================================
   // =====================================================================
   // WORLD 3: THE CLEAR-CUTTER
   // =====================================================================
